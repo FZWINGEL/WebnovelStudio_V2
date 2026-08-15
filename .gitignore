@@ -13,6 +13,9 @@ model-catalog-cache.json
 
 t3code_ref/
 
+# Local third-party clones used for research (nested git repos). Keep RESEARCH.md.
+Research/*/
+
 .DS_Store
 Thumbs.db
 *.log
