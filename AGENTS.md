@@ -1,5 +1,21 @@
 # WebnovelStudio V2 — Agent Operating Guide & Architecture Spec
 
+## 0. Documentation authority
+
+When documents disagree, this order wins:
+
+1. **`AGENTS.md`** — this file: engineering constraints and repository operating rules.
+2. **`UX_WORKFLOW.md`** — target product and backend contract. The current tree does **not** yet satisfy it. Do not wire UI to existing generate/approve routes as if it did.
+3. **Source and tests** — current implemented behavior. A green `npm test` asserts the old mutation-first pipeline until the matching `UX_WORKFLOW.md` slice replaces `tests/integration/workflow.test.ts`.
+4. **`README.md`** — current user-visible capabilities only. Do not describe target UX as if it shipped.
+5. **`SPEC.md`** — stable technology and domain baseline. Workflow, persistence, audit, and authority semantics live in `UX_WORKFLOW.md`, not there.
+
+Do not implement a `SPEC.md` paragraph that `UX_WORKFLOW.md` forbids. Where those two conflict on product behavior, `UX_WORKFLOW.md` wins; where they conflict on engineering constraints (no Effect, no intent state machines, radical simplicity), this file wins.
+
+Implementation starts at **Phase 0A** in `UX_WORKFLOW.md` §13. Do not assign all of Phase 0 as one task. Broad UI waits until Phase 0A–0E tests pass.
+
+---
+
 ## 1. Project Mission & North Star
 
 **WebnovelStudio V2** is a clean, lightweight, maintainable recreation of `WebnovelGenerator`.
@@ -95,6 +111,8 @@ CLI-first (inherit the author's local login). HTTP adapters exist for headless/s
 
 ## 4. Core Domain Models & Modules
 
+These are the modules to extend. **Target** authority, candidate, audit, and settlement semantics are in `UX_WORKFLOW.md`. Several generators still write authoritative rows on generate; the context compiler does not yet inject plot threads; L1 does not yet implement beat coverage. Do not treat this section as a claim that those gaps are closed.
+
 ### 4.1 Project & Story Bible (`src/core/story/`)
 - **Project**: `id`, `title`, `slug`, `genre`, `target_language`, `created_at`.
 - **Story Bible**: Premise, core conflict, themes, tone/register guidelines, serialization hooks, forbidden tropes.
@@ -128,7 +146,7 @@ Builds the prompt packet for a chapter draft:
 - Canon sync **proposes** new facts; the caller commits them.
 
 ### 4.7 Export (`src/core/export/`)
-Markdown, combined TXT, HTML / EPUB-style export.
+Markdown, combined TXT, and HTML export. No EPUB in source. Current exporters fall back to the newest draft when none is approved — `UX_WORKFLOW.md` §7.
 
 ### 4.8 Model picker & traits (`src/ui/modelPicker/`)
 Playground at `/`, `/model-picker`, `/playground`. This is **not** the full writing UI.
@@ -142,9 +160,11 @@ Playground at `/`, `/model-picker`, `/playground`. This is **not** the full writ
 
 ## 5. Implementation Status
 
-Phases 1–6 of the original roadmap exist: SQLite repos, mock + CLI/HTTP providers, story/canon/outline/draft/audit/sync/export, Express REST + SSE, tests.
+Phases 1–6 of the original roadmap exist as source: SQLite repos, mock + CLI/HTTP providers, story/canon/outline/draft/audit/sync/export, Express REST + SSE, tests. That source does **not** satisfy `UX_WORKFLOW.md`.
 
-**Phase 7 (in progress):** model picker playground only. Still missing option boards, beat editor, streaming prose reader, and canon inspector UI.
+**Shipped UI:** model picker playground only.
+
+**Next implementation:** `UX_WORKFLOW.md` Phase 0A (migration runner), then 0B–0E, then the Phase 1 Chapter Desk. Do not start broad UI against the current generate/approve routes.
 
 When adding work, extend these modules. Do not restart the stack or add a second provider/orchestration framework.
 
@@ -154,9 +174,10 @@ When adding work, extend these modules. Do not restart the stack or add a second
 
 ```
 WebnovelStudio_V2/
-├── AGENTS.md                      # This file
-├── README.md                      # Intro and quickstart
-├── SPEC.md                        # Deeper technical spec
+├── AGENTS.md                      # This file (operating rules)
+├── UX_WORKFLOW.md                 # Target product and backend contract
+├── SPEC.md                        # Tech/domain baseline; not the workflow contract
+├── README.md                      # Current capabilities and quickstart
 ├── src/
 │   ├── index.ts                   # Server entry
 │   ├── config/                    # Env, defaults
@@ -188,3 +209,4 @@ Ignored locally (do not commit): `node_modules/`, `dist/`, `*.db`, `model-catalo
 6. **CLI picker behavior**: Live-discover, then fall back to `src/core/providers/modelCatalog.ts`. Cache the last catalog. Do not put reasoning/thinking controls inside the model list.
 7. **Codex defaults**: Luna + Max + Fast unless the user explicitly picks something else.
 8. **Commands**: `npm test` and `npx tsc --noEmit` before claiming a change works. `npm run dev` serves `http://127.0.0.1:3000/`.
+9. **Documentation authority**: Follow §0. Do not treat `SPEC.md` token budgets, beat-coverage audits, WAL, or a migration runner as present in source. Do not treat `README.md` “choice-first” copy as a description of arc/outline/term routes.

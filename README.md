@@ -1,18 +1,31 @@
 # WebnovelStudio V2
 
-A local-first, choice-driven, canon-aware webnovel creation platform for serialized web fiction (cultivation, xianxia, progression fantasy, litrpg, sci-fi/fantasy, and translated-register works).
+A local-first backend and model-picker playground for serialized web fiction. The intended writing UX (choice-first Chapter Desk, settlement, Stop, audits bound to exact revisions) is specified in [`UX_WORKFLOW.md`](UX_WORKFLOW.md) and is **not** implemented yet.
 
-Authors stay in control: generation produces options, and you choose, rank, combine, or edit before anything becomes canon.
+Authors stay in control of the *target* product: generation produces candidates, and a human commit makes canon. Several current generate routes still write authoritative rows immediately — see below.
 
 ---
 
-## Key Features
+## Documentation authority
 
-1. **Choice-First Authoring** — Premises, characters, world entities, beats, and prose are generated as candidates. Nothing is locked until you select it.
-2. **Canon-Aware Continuity** — Characters, realms, sects, plot threads, and inventory live in SQLite and are injected into prompts by the context compiler.
-3. **Terminology & Style DNA** — Locked translations (*Qi*, *Dantian*, *Nascent Soul*) plus a de-AI phrase scanner for register consistency.
-4. **CLI-First Model Picker** — t3code-style picker with live discovery for Claude, Codex, Cursor, OpenCode, and Grok. Reasoning, Fast tier, and related options live in a separate traits menu.
-5. **UI-Agnostic REST & SSE API** — Express JSON API plus Server-Sent Events for streaming chapter drafts.
+When documents disagree:
+
+1. **`AGENTS.md`** — engineering constraints.
+2. **`UX_WORKFLOW.md`** — target product and backend contract.
+3. **Source and tests** — what the code actually does today.
+4. **`README.md`** — this file: current user-visible capabilities only.
+5. **`SPEC.md`** — stable technology and domain baseline, not the workflow contract.
+
+---
+
+## What works today
+
+1. **Model picker playground** — t3code-style picker at `/` with live CLI discovery for Claude, Codex, Cursor, OpenCode, and Grok. Reasoning, Fast tier, and related options live in a separate traits menu. This is the shipped UI.
+2. **REST & SSE API** — Express JSON API plus Server-Sent Events for streaming chapter drafts. Several write paths are mutation-first (arcs, outlines, term extract, unconditional approve). Do not build the Chapter Desk against them until `UX_WORKFLOW.md` Phase 0A–0E lands.
+3. **Choice-first islands** — Premise, character, and world generate/select persist `generation_options`. Regenerating premises currently **deletes** prior option rows, including the committed one. Arc, outline, and term extract routes write canon on generate.
+4. **SQLite + mock-first tests** — Local database, deterministic `mock` provider, `npm test` without live keys.
+
+Plot-thread rows, beat-coverage audit, token-budgeted context, and a migration runner are specified as *target* behavior, not current behavior.
 
 ---
 
@@ -57,7 +70,9 @@ Log into the CLIs you want to use (`claude auth login`, `codex login`, `agent lo
 ```
 WebnovelStudio_V2/
 ├── AGENTS.md                 # Agent operating guide
-├── SPEC.md                   # Technical specification
+├── UX_WORKFLOW.md            # Target product / backend contract
+├── SPEC.md                   # Tech and domain baseline
+├── LICENSE                   # MIT
 ├── src/
 │   ├── index.ts              # Server entry
 │   ├── config/               # Env, defaults
@@ -68,17 +83,19 @@ WebnovelStudio_V2/
 └── tests/                    # Unit and integration tests
 ```
 
-SQLite is created at `webnovel_studio.db` in the working directory (override with `DATABASE_PATH`). The last model catalog is stored beside it as `model-catalog-cache.json`.
+SQLite is created at `webnovel_studio.db` in the working directory (override with `DATABASE_PATH`). The last model catalog is stored beside it as `model-catalog-cache.json`. There is no migration runner yet; `initializeSchema` only executes `schema.sql`.
 
 ---
 
 ## API Catalog
 
+Current routes. Several mutate on generate; that is the gap `UX_WORKFLOW.md` closes, not a feature.
+
 ### Projects & Story Planning
 - `GET /api/projects` — List all projects
 - `POST /api/projects` — Create project
 - `GET /api/projects/:id` — Get project & active story bible
-- `POST /api/projects/:id/bible/generate` — Generate premise/bible options
+- `POST /api/projects/:id/bible/generate` — Generate premise options (**deletes** prior premise rows)
 - `POST /api/projects/:id/bible/select` — Commit chosen premise option
 
 ### Canon & Termbase
@@ -88,29 +105,29 @@ SQLite is created at `webnovel_studio.db` in the working directory (override wit
 - `POST /api/projects/:id/canon/generate-world` — Generate worldbuilding entities
 - `POST /api/projects/:id/canon/select-world` — Commit world entity into canon
 - `GET /api/projects/:id/termbase` — List termbase entries
-- `POST /api/projects/:id/termbase/extract` — Auto-extract terms from text
+- `POST /api/projects/:id/termbase/extract` — Extract terms and **write them immediately**
 
 ### Outlines & Chapters
 - `GET /api/projects/:id/outline` — Get arcs and chapter tree
-- `POST /api/projects/:id/arcs/generate` — Generate story arcs/volumes
-- `POST /api/projects/:id/outline/generate` — Generate chapter beat sheets
+- `POST /api/projects/:id/arcs/generate` — Generate story arcs (**writes `story_arcs` immediately**)
+- `POST /api/projects/:id/outline/generate` — Generate chapter beat sheets (**creates/overwrites chapters**)
 - `GET /api/chapters/:id` — Get chapter details, beats, and drafts
 
 ### Context Compilation & Drafting
-- `GET /api/chapters/:id/context` — Preview compiled prompt context
+- `GET /api/chapters/:id/context` — Preview compiled prompt context (concatenated strings; not an immutable receipt)
 - `POST /api/chapters/:id/draft` — Generate chapter prose
-- `GET /api/chapters/:id/draft/stream` — Stream prose via SSE
-- `POST /api/drafts/:id/audit` — Run L1 & L2 consistency audits
-- `POST /api/drafts/:id/approve` — Approve draft as final chapter text
-- `POST /api/drafts/:id/sync-canon` — Propose new canon facts from a draft
+- `GET /api/chapters/:id/draft/stream` — Stream prose via SSE (**no abort path**)
+- `POST /api/drafts/:id/audit` — Run L1 & L2; L2 failure can still report `passed`
+- `POST /api/drafts/:id/approve` — Approve draft (**no audit/waiver/revision checks**)
+- `POST /api/drafts/:id/sync-canon` — Propose new canon facts (ephemeral JSON)
 - `POST /api/projects/:id/canon/apply-proposal` — Commit a proposal to canon
-- `POST /api/drafts/revise` — Polish a selected passage
+- `POST /api/drafts/revise` — Polish a selected passage (returns a string; writes nothing)
 
 ### UI, Models & Export
 - `GET /` / `/model-picker` / `/playground` — Model picker playground
 - `GET /api/models` — Discovered model catalog (`?refresh=true` to re-probe CLIs)
 - `GET /api/health` — Service health
-- `GET /api/projects/:id/export?format=markdown|txt|html` — Export the novel
+- `GET /api/projects/:id/export?format=markdown|txt|html` — Export; falls back to the **newest** draft when none is approved
 
 ---
 
@@ -141,4 +158,4 @@ SQLite is created at `webnovel_studio.db` in the working directory (override wit
 
 ## License
 
-MIT
+MIT. See [`LICENSE`](LICENSE).

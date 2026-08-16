@@ -1,10 +1,24 @@
 # WebnovelStudio V2 — UX Workflow Specification (UX_WORKFLOW.md)
 
-**Status:** Product direction approved. This file is the implementation contract. The current backend does **not** yet satisfy these invariants; do not wire UI to the existing generate/approve routes as if it did.
+**Status:** Product direction approved. This file is the implementation contract. The current backend does **not** yet satisfy these invariants; do not wire UI to the existing generate/approve routes as if it did. Broad UI work waits until Phase 0A–0E tests pass. Do not assign all of Phase 0 as one implementation task.
 
-**Checked against:** `src/db/schema.sql`, `src/db/client.ts`, `src/server/routes/*`, `src/core/outline/arc.planner.ts`, `src/core/outline/beat.generator.ts`, `src/core/terms/termbase.manager.ts`, `src/core/story/bible.manager.ts`, `src/core/draft/chapter.drafter.ts`, `src/core/draft/revision.engine.ts`, `src/core/audit/*`, `src/core/sync/canon.sync.ts`, `src/core/context/context.compiler.ts`, `src/core/canon/canon.manager.ts`, `src/core/export/*`, `src/db/repositories/{option,chapter,plot,canon,project}.repo.ts`, `src/server/sse.ts`, `tests/integration/workflow.test.ts` (source-level review, 2026-08-15), and cross-checked against `AGENTS.md` (§0). `npm test` (59 tests, 12 files) and `npx tsc --noEmit` both pass on the pre-Phase-0 tree — a green suite is not evidence that the invariants below hold, because the suite asserts the old mutation-first pipeline (§9.2).
+**Checked against:** `src/db/schema.sql`, `src/db/client.ts`, `src/server/routes/*`, `src/core/outline/arc.planner.ts`, `src/core/outline/beat.generator.ts`, `src/core/terms/termbase.manager.ts`, `src/core/story/bible.manager.ts`, `src/core/draft/chapter.drafter.ts`, `src/core/draft/revision.engine.ts`, `src/core/audit/*`, `src/core/sync/canon.sync.ts`, `src/core/context/context.compiler.ts`, `src/core/canon/canon.manager.ts`, `src/core/export/*`, `src/db/repositories/{option,chapter,plot,canon,project}.repo.ts`, `src/server/sse.ts`, `tests/integration/workflow.test.ts` (source-level review, 2026-08-15; contract revision 2026-08-16), and cross-checked against `AGENTS.md` (§0). `npm test` (59 tests, 12 files) and `npx tsc --noEmit` both pass on the pre-Phase-0 tree — a green suite is not evidence that the invariants below hold, because the suite asserts the old mutation-first pipeline (§9.2).
 
 **Research posture:** `Research/RESEARCH.md` is a curated convenience-sample synthesis, not a measured prose-quality result. Per-repository report artifacts linked from that file are not in the committed tree. Treat research conclusions as **architecture hypotheses for the 20-chapter experiment**, not as proven literary outcomes. See §15.
+
+---
+
+## Documentation authority
+
+When documents disagree, this order wins:
+
+1. **`AGENTS.md`** — engineering constraints and repository operating rules.
+2. **`UX_WORKFLOW.md`** — this file: target product and backend contract. The current tree does not yet satisfy it.
+3. **Source and tests** — current implemented behavior. A green `npm test` asserts the old pipeline until the matching Phase 0 slice replaces `tests/integration/workflow.test.ts`.
+4. **`README.md`** — current user-visible capabilities only. Do not describe target UX as if it shipped.
+5. **`SPEC.md`** — stable technology and domain baseline. Workflow, persistence, audit, and authority semantics live here, not in `SPEC.md`.
+
+Do not implement a `SPEC.md` paragraph that this file forbids. Where a slice can be met by a simpler mechanism than the one specified here, `AGENTS.md` §2 wins, and this file should be corrected to match what shipped.
 
 ---
 
@@ -18,24 +32,26 @@ Every structure below is justified by an invariant it enforces **and** a §16 te
 
 | New structure | Phase | Forced by | Proven by |
 |---|---|---|---|
-| `generation_runs` + in-process abort map (§8.5) | 0 | Inv. 5, 6 | tests 7, 11 |
-| `context_receipts` (§8.5) | 0 | Inv. 3 | test 17 |
-| `chapter_drafts` revision columns (§8.3) | 0 | Inv. 2, 6, 7 | tests 4, 13 |
-| `audit_runs` · `audit_findings` · `finding_waivers` (§8.6) | 0 | Inv. 4, 7 | tests 4, 5, 6 |
-| `settlement_proposals` (§8.7) | 0 | Inv. 1, 8 | tests 9, 10 |
-| `authoritative_revisions` + active pointers (§8.2) | 0 | Inv. 1, §14 | tests 2, 12, 19 |
-| `generation_batches` + option status and lineage (§8.1) | 2 | Inv. 2 | tests 3, 14 |
+| Ordered `PRAGMA user_version` runner + pre-migration backup (§13) | 0A | §13 | tests 21, 23 |
+| `generation_options.source_run_id`; regenerate never deletes (§8.1) | 0B | Inv. 2 | test 22 |
+| Chapter workspace shell + working plan + `authoritative_revisions` (§8.2) | 0B | Inv. 1, §14 | tests 2, 12, 19, 24 |
+| Approved-only export (§7) | 0B | §7 | test 16 |
+| `chapter_drafts` revision columns + working prose (§8.3) | 0C | Inv. 2, 6, 7 | tests 13, 25 |
+| `generation_runs` + abort map + `context_receipts` (§8.5) | 0C | Inv. 3, 5, 6 | tests 7, 17, 26, 27 |
+| `audit_runs` · `audit_findings` · `finding_waivers` (§8.6) | 0D | Inv. 4, 7 | tests 4, 5 |
+| `settlement_proposals` + analyzer status + reopen dirty flag (§8.7, §8.8) | 0E | Inv. 1, 8 | tests 9, 10, 18, 20, 28, 29 |
+| Option `status` / lineage / comparison tray (§8.1) | 2 | Inv. 2 | tests 3, 14 |
 | `draft_segments` (§8.4) | 4 | Inv. 2 | test 8 |
 
-**Cut:** a `user_decisions` audit log. Every decision the UX reads back is already recorded by `generation_options.status` / `committed_at`, `finding_waivers`, and `settlement_proposals.decision`. `focused` and `shortlisted` are transient UI state that no surface reloads.
+**Cut:** a `user_decisions` audit log. Every decision the UX reads back is already recorded by `generation_options.status` / `committed_at`, `finding_waivers`, and `settlement_proposals.decision` (plus `decision_note` on critical rejects). `focused` and `shortlisted` are transient UI state that no surface reloads. A second `generation_batches` table is not required in Phase 0B: `source_run_id` groups generated alternatives. Phase 2 may add a batch/group id for edit/merge sets that have no run.
 
 Three clarifications on the specific patterns `AGENTS.md` rejects:
 
-- **No hash chains.** `content_hash`, `prose_hash`, `input_hash`, and the two revision-set hashes are content fingerprints, each consumed by exactly one equality check: are the inputs this run inspected still the current inputs? Nothing verifies a chain of them, and no row's validity depends on a predecessor's hash. `authoritative_revisions.parent_revision_id` is a readability pointer to the prior payload, not a verification link. If a cheaper comparison proves sufficient in Phase 0 — a per-project revision counter, or comparing the revision ids the receipt already lists in `sources_json` — prefer it and delete the hash columns.
-- **No intent state machine.** `generation_runs.status` is a status column written at three points: start, terminal outcome, and a startup sweep for orphans. It is not a lifecycle engine with transition tables, leases, or recovery protocols. The column this document previously called `frozen_intent` is named `frozen_request` throughout, so the V1 pattern is not invited back by its own name.
-- **One migration step, not a migration culture.** The repository has no migration facility at all today (§13, Phase 0). Phase 0 adds one ordered runner because it must; it does not license a migration per change afterwards.
+- **No hash chains.** `content_hash`, `prose_hash`, `input_hash`, and the two revision-set hashes are content fingerprints, each consumed by exactly one equality check: are the inputs this run inspected still the current inputs? Nothing verifies a chain of them, and no row's validity depends on a predecessor's hash. `authoritative_revisions.parent_revision_id` is a readability pointer to the prior payload, not a verification link. If a cheaper comparison proves sufficient in Phase 0B — a per-project revision counter, or comparing the revision ids the receipt already lists in `sources_json` — prefer it and delete the hash columns.
+- **No intent state machine.** `generation_runs.status` is a status column written at three points: start, terminal outcome, and a startup sweep for orphans. It is not a lifecycle engine with transition tables, leases, or recovery protocols. The column this document previously called `frozen_intent` is named `frozen_request` throughout, so the V1 pattern is not invited back by its own name. Workflow presentation returns orthogonal facets (§4.2), not one combinatorial enum.
+- **A small ordered runner, not a migration culture.** Add one ordered migration runner based on `PRAGMA user_version`. Every schema change receives one transactional, tested migration step. No ORM migration framework, downgrade graph, distributed locking, or migration-per-deployment machinery. Phase 2 option columns and Phase 4 segments are later steps on the same runner, not a reason to invent a second facility. The runner also takes a pre-migration backup, rolls back the transaction on failure, is idempotent on startup, and surfaces a visible recovery error rather than opening a partially migrated project (test 23).
 
-Where a Phase 0 task can be met by a simpler mechanism than the one specified here, `AGENTS.md` §2 wins, and this file should be corrected to match what shipped.
+Where a slice can be met by a simpler mechanism than the one specified here, `AGENTS.md` §2 wins, and this file should be corrected to match what shipped.
 
 ---
 
@@ -90,7 +106,7 @@ The existing model picker and traits controls stay exactly where they are — a 
 
 Choice-first from the very first click. Setup is a sequence of **option boards**, all identical in shape, so the author learns one interaction and reuses it.
 
-**Do not ship this surface against the current generate routes.** Premise, character, and world already persist candidates in `generation_options`, but the option model cannot represent batches, multi-commit, or discarded history (§9.2). Arc, outline, and term extraction currently write authoritative rows on generate (§9.1). Story Setup is Phase 2: Phase 0 closes the arc / outline / term direct-write gaps, and Phase 2 itself adds the option-model gaps (§8.1) before any board renders.
+**Do not ship this surface against the current generate routes.** Premise, character, and world already persist candidates in `generation_options`, but regenerate currently deletes prior rows (§9.2). Arc, outline, and term extraction currently write authoritative rows on generate (§9.1). Story Setup is Phase 2: Phase 0B closes the never-delete and direct-write gaps, and Phase 2 itself adds status, lineage, and comparison (§8.1) before any board renders.
 
 ### 3.1 Board anatomy
 
@@ -110,7 +126,7 @@ Choice-first from the very first click. Setup is a sequence of **option boards**
 └───────────────────────────────────────────────────────────────────────┘
 ```
 
-Every card supports: **focus/select**, **edit** (open the payload as a form, commit the edited descendant), **merge** (mark 2+ cards, produce a combined candidate with parent ids), and **discard**. Regenerate appends a new **batch**; previous batches remain inspectable. Comparing across batches is how authors find the premise they actually want.
+Every card supports: **focus/select**, **edit** (open the payload as a form, **save an edited descendant candidate**), **merge** (mark 2+ cards, produce a combined candidate with parent ids), and **discard**. The later explicit **Commit** action is the only authoritative transition. Regenerate appends a new run’s worth of alternatives; previous runs remain inspectable. Comparing across runs is how authors find the premise they actually want. Phase 1 shows the latest run by default and older candidates behind a “Previous runs” disclosure; Phase 2 adds field-level comparison and merge preview.
 
 Do not overload a single `is_selected` flag to mean highlighted, shortlisted, accepted, and committed. Those are different states (§9.2).
 
@@ -118,18 +134,18 @@ Do not overload a single `is_selected` flag to mean highlighted, shortlisted, ac
 
 | Board | Intended operations | Current source (do not treat as ready) |
 |---|---|---|
-| Premise / story bible | generate candidate batch → inspect / edit / merge / discard → explicit commit | `generatePremiseOptions` writes `generation_options` then `clearOptions` on regenerate (destroys prior batches, including the committed row). Commit exists. Phase 0 retains the committed row (test 22); batches wait for Phase 2. |
+| Premise / story bible | generate candidate batch → inspect / edit / merge / discard → explicit commit | `generatePremiseOptions` writes `generation_options` then `clearOptions` on regenerate (destroys prior batches, including the committed row). Commit exists. Phase 0B adds `source_run_id` and **never deletes** option rows on regenerate (test 22). Phase 2 adds status, lineage, and comparison. |
 | Characters | same; **independent multi-commit** from one batch | Generate persists options. `selectOption()` clears every other selection in the same stage/reference, which conflicts with multi-select. |
 | World & power system | same | Same option-table limitations as characters. |
 | Termbase | generate candidates; show `forbidden_substitutions` prominently | **`autoExtractTerms()` immediately `addTerm`s.** No candidate boundary. |
 | Arc skeleton | generate candidates; arcs only, not 400 chapters | **`ArcPlanner.planArcs()` immediately `createArc`s.** No candidate boundary. |
-| Plot threads / reader promises | generate candidate threads; set `target_resolution_chapter` per thread | **Nothing in the tree creates a thread.** `PlotRepository` exposes `createThread` / `updateThread`; no route, service, or generator calls either (§9.1). Minimal CRUD lands in Phase 0 so the ledger, settlement, and proposals have something to operate on. |
+| Plot threads / reader promises | generate candidate threads; set `target_resolution_chapter` per thread | **Nothing in the tree creates a thread.** `PlotRepository` exposes `createThread` / `updateThread`; no route, service, or generator calls either (§9.1). Minimal CRUD lands in Phase 0E so the ledger, settlement, and proposals have something to operate on. |
 
 Chapters are outlined on demand from the Chapter Desk, not during setup.
 
 ### 3.3 Setup exit condition
 
-Setup is “done” when the project has an active bible, ≥1 protagonist, a power ladder, a locked termbase, and arc 1. The UI states this as a five-item checklist, not a progress bar, and lets the author enter the Chapter Desk early with warnings rather than blocking.
+Setup is “done” when the project has an active bible, ≥1 protagonist, a **progression/rules model when the genre uses one**, a **reviewed terminology policy** (zero locked terms is valid), and arc 1. Do not require a power ladder or a locked termbase for a contemporary, literary, or otherwise non-progression project. Length targets use **words** for whitespace-delimited languages and **characters or grapheme clusters** for CJK (`projects.target_language`). The UI states the applicable items as a checklist, not a progress bar, and lets the author enter the Chapter Desk early with warnings rather than blocking.
 
 ---
 
@@ -170,24 +186,37 @@ Stable pane roles are appropriate for a Windows desktop daily-driver. Specify de
 
 ### 4.2 Left pane — the spine
 
-**Do not drive the status pill straight from `chapters.status`.** That column is too coarse (`outlined` · `drafting` · `audited` · `approved`). The audit route does not even set `audited`; approval jumps to `approved`. Real workflow state includes generating, partial, cancelled, draft ready, audit required, hard-blocked, audit unavailable, repair candidate, approved with debt, settlement pending, approved and settled, and stale-because-beats-or-canon-changed.
+**Do not drive the status pill from one enormous enum.** Generation, audit, approval, settlement, debt, and staleness overlap; encoding every combination would become the intent-state machine `AGENTS.md` rejects. `GET /chapters/:id/workflow-state` returns orthogonal facets plus reasons. The UI derives one primary pill from a small priority function (running generation > blocked audit > settlement pending > continuity at risk > idle).
 
-Keep `chapters.status` as a coarse persistence hint. Derive presentation state from chapter + latest draft + generation run + latest audit + waivers + settlement proposals, e.g. `GET /chapters/:id/workflow-state` returning one stable UI state plus the reasons behind it.
+```ts
+{
+  generation: "idle" | "running" | "failed" | "cancelled" | "partial",
+  plan: "missing" | "candidate" | "committed" | "stale",
+  draft: "none" | "candidate" | "approved",
+  audit: "required" | "passed" | "blocked" | "stale" | "unavailable",
+  settlement: "not_started" | "pending" | "complete",
+  continuity: "clean" | "at_risk",
+  debtCount: number,
+  reasons: WorkflowReason[]
+}
+```
 
-**Thread ledger** below, from `plot_threads`. Three states matter visually: **overdue** (⚠, when `target_resolution_chapter` < current chapter and status is not `resolved`), **open/progressing** (●), and recently **resolved** (✓, kept briefly for satisfaction and sanity-checking). Overdue-thread warnings are a high-leverage continuity mechanism for serial fiction; they are not claimed as “the single highest-value widget” without user testing.
+Keep `chapters.status` as a coarse persistence hint. Real workflow state is those facets, derived from chapter + working copies + latest draft + generation run + latest audit + waivers + settlement proposals + `projects.continuity_dirty_from_chapter`.
 
-`plot_threads` is unreachable in the current tree — no code path creates a row (§9.1) — so this ledger renders an empty list until Phase 0 adds thread origination.
+**Thread ledger** below, from `plot_threads`. At chapter 200 the spine shows only **overdue** (⚠, `target_resolution_chapter` < current and status is not `resolved`), **pinned / current-chapter** threads, **due soon**, and recently **resolved** (✓, kept briefly). The full searchable list lives in the Threads tab and the Review Ledger. Overdue-thread warnings are a high-leverage continuity mechanism for serial fiction; they are not claimed as “the single highest-value widget” without user testing.
 
-Clicking a thread pins it into the chapter’s `active_plot_thread_ids`. That steers payoff without writing prompt instructions.
+`plot_threads` is unreachable in the current tree — no code path creates a row (§9.1) — so this ledger renders an empty list until Phase 0E adds thread origination.
+
+Clicking a thread pins it into the chapter’s **working plan candidate** (`working_plan_json.active_plot_thread_ids`). That does not create an authoritative revision. **Commit plan** is what writes the pointer into the active plan revision (§8.2).
 
 ### 4.3 Center pane — beats above prose
 
-Beats are editable rows (`chapters.beats`), each with instruction, expected characters, and target words.
+Beats are editable rows on the **working plan candidate**, each with instruction, expected characters, and target words. Keystrokes autosave that working copy; they do not create `authoritative_revisions` rows.
 
-- **Beats are generated as candidates.** 2–3 alternative beat sheets for the chapter. Regeneration must not overwrite an accepted plan. Phase 1 does this on plain `generation_options` rows for the chapter, not the Phase 2 option board (§13).
-- **Hand-edited beats are first-class**, not a fallback.
-- Word count tracks against `target_word_count` live, colored against the L1 bounds so the author sees a gate failure coming.
-- **Stop** is always visible while streaming, must abort the provider request, and is a dedicated control. Esc does not cancel an expensive run (§12).
+- **Beats are generated as candidates.** 2–3 alternative beat sheets for the chapter, stored as `generation_options` with `source_run_id` and `reference_id = chapter id` (the workspace shell, which may have `active_plan_revision_id = null`). Regeneration appends a new run and must not overwrite an accepted plan or delete earlier option rows. Phase 1 shows the latest run by default, with older candidates behind “Previous runs.” The Phase 2 option board (status, lineage, field comparison) is not a prerequisite. What protects an accepted plan is the Phase 0B plan revision and active pointer (test 2).
+- **Hand-edited beats are first-class**, not a fallback. Editing updates the working plan; **Commit plan** creates one child plan revision from that working copy.
+- Length tracks against `target_word_count` (or the locale unit in §3.3) live, colored against the L1 bounds so the author sees a gate failure coming.
+- **Stop** is always visible while streaming, must abort the provider request, and is a dedicated control. Esc does not cancel an expensive run (§12). Once cancellation is requested, cancellation wins the finalization race even if the provider returns a complete response first (§8.5).
 
 **Beat-scoped regeneration and “prose segmented by beat” are Missing, not Partial.** Today each draft is one `prose` string. `draftBeatByBeat` concatenates into `accumulatedProse` and persists only the final combined string, with no beat-to-prose mapping, segment id, source run, or replacement lineage. Each beat is sent only the accumulated preceding prose, the current beat instruction, and expected characters — **not** the complete compiled user context. Until an explicit segment representation exists (§8.4), the workbench shows a single prose document under the beat list. “Regenerate beat 3” is not offered.
 
@@ -218,60 +247,50 @@ Four tabs. This pane is the difference between a trustworthy tool and a black bo
 
 ## 5. The chapter loop
 
-Nine steps; Continue is a step, not a footer. Each produces a persisted artifact. Prose approval and canon mutation are separate acts. The loop does not end at “approve draft.”
+Nine persisted artifacts internally; **three visible macro-phases** on the desk so the loop does not feel like a wizard. The sticky primary action changes with the current gate: “Commit plan,” “Generate draft,” “Run L1,” “Approve prose,” “Settle chapter,” “Continue.”
+
+| Visible phase | Internal steps | Sticky action cycles through |
+|---|---|---|
+| **Plan** | 1 plan | Commit plan |
+| **Write** | 2 receipt · 3 draft · 4 revise | Generate draft → (receipt is automatic) |
+| **Finalize** | 5 L1 · 6 L2 · 7 approve · 8 settle · 9 continue | Run L1 → Approve prose → Settle chapter → Continue |
+
+The context receipt **freezes automatically when generation starts**. Inspection stays one click away on the Context tab and becomes interruptive only on a material warning (stale plan, dropped continuity-critical source, empty active-canon set).
+
+Prose approval and canon mutation remain separate acts. The loop does not end at “approve draft.”
 
 ```
-CHAPTER INTENT
-  Generate / edit beat alternatives
+PLAN
+  Generate / edit beat alternatives into the working plan
   → explicitly commit one plan revision
 
-CONTEXT RECEIPT
-  Compile bounded sources
-  → inspect included, dropped, and knowledge-scoped material
-  → freeze receipt for this run
-
-DRAFT CANDIDATE
-  Generate full chapter (Phase 1) or beat segments (Phase 4)
-  → stream with real cancellation
+WRITE
+  Compile bounded sources; freeze receipt with the run
+  → stream full chapter (Phase 1) or beat segments (Phase 4)
   → preserve partial only as candidate
+  → hand-edit working prose; save creates an immutable draft revision
 
-REVISION
-  Hand-edit or create bounded replacement candidates
-  → every accepted change creates a new draft revision
-
-L1
-  Run deterministic checks on the exact revision
-  → fix or explicitly waive blockers
-
-L2 (Phase 3 onward)
-  Evidence-bearing advisory review
-  → optional single repair candidate
-  → not run / unavailable / failed is never passed
-
-APPROVE PROSE
-  Atomically select the approved draft revision
-
-SETTLE CHAPTER
-  Accept actual summary and continuity-critical state proposals
-  → defer only noncritical proposals/debt
-
-CONTINUE
-  Open the next chapter against settled state
+FINALIZE
+  L1 on the exact saved revision → fix or waive blockers
+  L2 (Phase 3 onward) advisory; not_run / unavailable / failed is never passed
+  → approve this revision
+  → settle: actual summary + continuity-critical proposals
+  → Continue opens the next chapter against settled state
 ```
 
 | # | Step | Author action | Gate |
 |---|---|---|---|
-| 1 | **Plan** | Pick or splice a beat sheet; edit freely; commit one plan revision | Regeneration never overwrites an accepted plan |
-| 2 | **Context receipt** | Inspect included / dropped / scoped sources; freeze | Stale-input check against plan + canon revisions |
-| 3 | **Draft** | Stream full chapter (later: segments) | Partial ⇒ candidate only; cancel reaches the provider |
-| 4 | **Revise** | Hand-edit or bounded replacement candidates | Each accepted change ⇒ new draft revision |
-| 5 | **Gate (L1)** | Read findings; fix or waive with a reason | **Running L1 is unskippable.** Blockers: locked-term substitutions; structured dead-character / possession contradictions. Warnings by default: word-count band, cliché list |
+| 1 | **Plan** | Pick or splice a beat sheet into the working plan; edit freely; **Commit plan** | Regeneration never overwrites an accepted plan or deletes earlier candidates |
+| 2 | **Context receipt** | Frozen with the run; inspect on demand | Stale-input check against plan + canon revisions; interrupt only on material warning |
+| 3 | **Draft** | Stream full chapter (later: segments) | Partial ⇒ candidate only; cancel reaches the provider and wins the finalization race |
+| 4 | **Revise** | Edit working prose; save as a new draft revision | Each **save** ⇒ new draft revision; keystrokes do not |
+| 5 | **Gate (L1)** | Read findings; fix or waive with a reason | **Running L1 is unskippable.** Blockers: locked-term substitutions; structured dead-character / possession contradictions. Warnings by default: length band, cliché list |
 | 6 | **Review (L2, Phase 3 onward)** | Read evidence; optionally accept one repair candidate | Advisory; `not_run`/`unavailable`/`failed` never counts as `passed` |
 | 7 | **Approve prose** | Approve this revision | Domain service: `approveDraft(draftId, expectedRevision, waiverIds)` — see §11 |
-| 8 | **Settle** | Accept actual summary + continuity-critical proposals | Continue is blocked until critical items are decided |
-| 9 | **Continue** | Move to the next chapter | Pre-loaded beat board; requires settlement to be complete |
+| 8 | **Settle** | Accept, edit-and-accept, reject-with-note, or manually add critical proposals; accept an actual summary | Continue is blocked until critical items are decided; analyzer outage is not a deadlock |
+| 9 | **Continue** | Move to the next chapter | Pre-loaded beat board; requires settlement to be complete and continuity not blocking |
 
-After settlement the **Continue** affordance opens the next chapter with its beat board pre-loaded. That is the ease multiplier: the steady state should feel like repeating the same loop, not navigating a wizard.
+After settlement the **Continue** affordance opens the next chapter with its beat board pre-loaded. That is the ease multiplier: the steady state should feel like repeating Plan → Write → Finalize, not navigating nine named stages.
 
 ### 5.1 Settlement
 
@@ -293,15 +312,23 @@ Classify proposals:
 - **Continuity-critical:** death, status, location, power, possession, time, identity, thread resolution, chapter summary. `Continue` requires a decision on each.
 - **Deferrable:** low-confidence lore enrichment, optional glossary suggestions, stylistic debt. These may remain in the Review Ledger.
 
-The Review Ledger is suitable for deferrable decisions between chapters or in batches. Continuity-critical facts (breakthrough, death, item changing hands) cannot wait in a batch inbox until chapter 18 if chapter 13 needs them. The settlement service rejects `deferred` for continuity-critical proposals. A rejected critical proposal means “retain the named prior authoritative state”; it is valid only when that prior state exists. A summary has no such fallback after approval: rejection keeps settlement incomplete until a replacement summary is accepted.
+The Review Ledger is suitable for deferrable decisions between chapters or in batches. Continuity-critical facts (breakthrough, death, item changing hands) cannot wait in a batch inbox until chapter 18 if chapter 13 needs them. The settlement service rejects `deferred` for continuity-critical proposals. A rejected critical proposal means “retain the named prior authoritative state”; it is valid only when that prior state exists. A summary has no such fallback after approval: rejection keeps settlement incomplete until a replacement summary is accepted. Rejecting a continuity-critical proposal that carries quoted evidence requires a short `decision_note` on that row — it does not restore a generic `user_decisions` log.
 
-**What the gate proves, and what it does not.** Settlement proves that every change the analyzer *surfaced* was decided. It cannot prove that every change the prose *contains* was surfaced: proposals come from an LLM analyzer whose recall is unmeasured, so a death it fails to extract passes `Continue` silently. Treat this the way §10 treats context receipts — precision, not omniscience. The 20-chapter experiment (§15, test 15) is where extraction recall gets its first evidence; until then the Canon and Threads tabs keep the approved prose one click away so the author can catch what the analyzer missed.
+Accept/reject is not enough. Settlement also supports:
+
+- **edit and accept** when the proposal is directionally correct but the extracted value is wrong;
+- **add missing proposal** when the author notices a continuity change the analyzer missed;
+- **manual actual-summary** entry, independent of analyzer output;
+- explicit analyzer status per attempt: `completed` · `unavailable` · `failed`;
+- **completing settlement by hand** when the analyzer is `unavailable` or `failed` — Continue must not deadlock on a provider outage.
+
+**What the gate proves, and what it does not.** Settlement proves that every change the analyzer *surfaced* was decided, and that the author had a path to record what it missed. It cannot prove that every change the prose *contains* was surfaced: proposals come from an LLM analyzer whose recall is unmeasured, so a death it fails to extract still passes `Continue` unless the author adds it. Treat this the way §10 treats context receipts — precision, not omniscience. The 20-chapter experiment (§15, test 15) is where extraction recall gets its first evidence; until then the Canon and Threads tabs keep the approved prose one click away so the author can catch what the analyzer missed.
 
 ### 5.2 L1 is where register is actually protected
 
 Terminology drift is exactly what an LLM reviewer waves through and a string comparison catches. `termbase.forbidden_substitutions` must **fail closed**. Cliché matches are heuristic and can flag intentional prose — configurable warnings, recorded as debt if accepted, not universal hard failures.
 
-Current L1 is narrower and softer than a quality gate: word-count is effectively −25% / +35% (the code comment above those constants still claims ±20% and should die with the change), low count is a warning, over-length is info, clichés are warnings, only forbidden substitutions are critical, and beat coverage, chapter ordering, thread deadlines, and dead-character contradictions are not implemented. The UX may describe the intended gate; the implementation must catch up in Phase 0/3 rather than pretending the current auditor already is that gate.
+Current L1 is narrower and softer than a quality gate: length is effectively −25% / +35% (the code comment above those constants still claims ±20% and should die with the change), low count is a warning, over-length is info, clichés are warnings, only forbidden substitutions are critical, and beat coverage, chapter ordering, thread deadlines, and dead-character contradictions are not implemented. Length units follow §3.3. The UX may describe the intended gate; the implementation must catch up in Phase 0D/3 rather than pretending the current auditor already is that gate.
 
 This is also why **every revision must be re-audited before it can be approved.** `RevisionEngine.revisePassage` takes only the selected text and an action; it receives no project or chapter id, so it structurally cannot consult the termbase and can reintroduce a forbidden substitution into prose that already passed L1. The approval service closes that hole by binding L1 to an exact revision (§11), not by trusting the reviser.
 
@@ -321,9 +348,9 @@ An inbox for **deferrable** proposal decisions and quality debt. Continuity-crit
 
 A distraction-free continuous read of **approved** prose (the fastest quality check any author has), with per-chapter jump-to-edit. Export stays derived: `GET /projects/:id/export` supports Markdown / TXT / HTML and `GET /chapters/:id/export` currently supports Markdown. Never a separate stored copy of the manuscript.
 
-The existing exporters are not safe for this contract: when `approved_draft_id` is null, all three fall back to `listDraftsForChapter(...)[0]`, and that list is ordered `version DESC` — so the fallback is the **newest** draft, not the earliest one. That is worse than an old-draft leak: it ships the most recent unapproved text, which after Phase 0 can be a partial from a cancelled run. Phase 0 removes the fallback entirely. A single-chapter export without an approved draft returns `409`. A project export also returns `409` if any chapter is unapproved unless the caller explicitly requests `?partial=true`; partial export omits unapproved chapters and reports which chapter numbers were omitted.
+The existing exporters are not safe for this contract: when `approved_draft_id` is null, all three fall back to `listDraftsForChapter(...)[0]`, and that list is ordered `version DESC` — so the fallback is the **newest** draft, not the earliest one. That is worse than an old-draft leak: it ships the most recent unapproved text, which after Phase 0C can be a partial from a cancelled run. Phase 0B removes the fallback entirely. A single-chapter export without an approved draft returns `409`. A project export also returns `409` if any chapter is unapproved unless the caller explicitly requests `?partial=true`; partial export omits unapproved chapters and reports which chapter numbers were omitted. If `projects.continuity_dirty_from_chapter` is set, export and Continue warn, and new continuation blocks until the affected range is reconciled (§8.8).
 
-The Reader / Export surface is delivered in Phase 5 (§13); approved-only API safety is corrected in Phase 0. Neither is a substitute for settlement or audits.
+The Reader / Export surface is delivered in Phase 5 (§13); approved-only API safety is corrected in Phase 0B. Neither is a substitute for settlement or audits.
 
 ---
 
@@ -341,38 +368,31 @@ explicit commit mutation
 
 At minimum, candidate/commit boundaries exist for: arc plans; chapter outlines and beat sheets; extracted termbase entries; prose revisions; chapter-derived summaries; thread updates.
 
-### 8.1 Minimal option model (Phase 2)
+### 8.1 Option rows: never-delete in 0B, richer model in Phase 2
 
-`generation_options` cannot support the documented boards. There is no batch identity; each generated set restarts `option_index` at zero; listing orders only by `option_index`; `selectOption()` clears every other selection in the same stage/reference.
+`generation_options` cannot support the documented boards. There is no run identity; each generated set restarts `option_index` at zero; listing orders only by `option_index`; `selectOption()` clears every other selection in the same stage/reference; `clearOptions` deletes every row for a stage, including the committed premise that is the bible’s only provenance (`authoritative_revisions` has no `story_bible` target type). `POST /projects/:id/bible/generate` is live, and the current integration test already calls this path.
 
-This lands in **Phase 2**, with the boards that need it, rather than in Phase 0 — nothing in the Phase 1 vertical slice reads a batch. Phase 2 must not render a board until this model is in place.
+Invariant 2 says repeated runs accumulate alternatives without overwriting earlier work. That is not deferred to Phase 2.
 
-The deferred work is batches, `status`, lineage, and non-exclusive commit. The destructive delete is not deferred. `POST /projects/:id/bible/generate` is live, and the current integration test already calls `generatePremiseOptions`, which runs `clearOptions`. That method's comment says “unselected,” but the implementation deletes every premise row, including the one `commitPremiseOption` marked `is_selected`. `authoritative_revisions` has no `story_bible` target type, so that row is the bible’s only provenance. Phase 0 filters the delete so a committed option is retained; it does not add `generation_batches` to do it. Until Phase 2, regenerate may still wipe uncommitted rows and will not mark them `superseded`. Test 22 covers the floor; test 14 covers the Phase 2 behavior.
+**Phase 0B** adds `source_run_id` to `generation_options` and **never deletes option rows on regenerate**. `clearOptions` is not called from generate paths. Only an explicit project delete removes option rows. In 0B, `source_run_id` is a grouping UUID written at generate time, not a foreign key — `generation_runs` arrives in 0C and reuses that id. Phase 1 lists the latest `source_run_id` by default and places older candidates behind a “Previous runs” disclosure.
 
-Keep it small:
+**Phase 2** adds status, lineage, non-exclusive commit, field-level comparison, and merge preview. A second `generation_batches` table is optional: `source_run_id` already groups generated alternatives. Add a batch/group id only if edit/merge sets that have no run need one.
 
 ```
-generation_batches
-- id
-- project_id
-- stage
-- reference_id
-- run_id
-- created_at
-
 generation_options
 - ...existing columns...
-- batch_id
-- status             active | superseded | discarded | committed
-- parent_option_ids
-- committed_at
+- source_run_id      Phase 0B; groups one generate; null for hand-saved descendants
+- status             Phase 2: active | superseded | discarded | committed
+- parent_option_ids  Phase 2
+- committed_at       Phase 2
+- batch_id           Phase 2, only if run-less groups are required
 ```
 
-There is no separate decision log. `status` plus `committed_at` records what happened to a candidate, `finding_waivers` (§8.6) records waived debt, and `settlement_proposals.decision` (§8.7) records accept/reject/defer. `focused` and `shortlisted` are transient UI state that no surface reloads, and persisting them would be a second, overlapping record of events already stored (§0).
+There is no separate decision log. After Phase 2, `status` plus `committed_at` records what happened to a candidate, `finding_waivers` (§8.6) records waived debt, and `settlement_proposals.decision` (§8.7) records accept/reject/defer. `focused` and `shortlisted` are transient UI state that no surface reloads.
 
-**Commit and regenerate must never delete.** `clearOptions` today deletes every row for a stage, including the one that was already committed, so regenerating premises destroys the provenance of the active story bible. Phase 0 implements the committed-row retention above. Phase 2 then marks prior active, uncommitted options `superseded`; committed and explicitly discarded options retain their state. Only an explicit project delete removes option rows.
+Until Phase 2, regenerate will not mark rows `superseded`; they remain inspectable via `source_run_id`. Test 22 covers never-delete; test 14 covers Phase 2 supersede/keep-committed behavior.
 
-### 8.2 Authoritative revisions and planned vs accepted chapter summary
+### 8.2 Authoritative revisions, workspace shells, and working copies
 
 Candidate history is not authoritative history. A committed option cannot be the only surviving copy of the prior entity because canon can also change through manual edits and chapter settlement. Use one small append-only revision table, with JSON payloads validated by the existing domain schemas:
 
@@ -389,19 +409,35 @@ authoritative_revisions
 - created_at
 ```
 
-The stable `story_arcs`, `canon_entities`, `termbase`, and `plot_threads` rows gain `active_revision_id`. `chapters` gains `active_plan_revision_id` and `accepted_summary_revision_id`. Existing typed columns may remain as query-friendly projections, but the commit service inserts an immutable revision and updates the projection plus active pointer in one transaction. It never overwrites the only copy of a prior payload.
+The stable `story_arcs`, `canon_entities`, `termbase`, and `plot_threads` rows gain `active_revision_id`. Existing typed columns may remain as query-friendly projections, but the commit service inserts an immutable revision and updates the projection plus active pointer in one transaction. It never overwrites the only copy of a prior payload.
 
 **Every writer goes through that service**, not only candidate commits and settlement. The manual CRUD routes (§9.1) write the same authoritative rows from a request body: a hand edit through `PUT /canon/:id` must leave a revision behind exactly as a settlement commit does, and the delete routes must retire the active pointer instead of issuing `DELETE FROM`. A revision model that only generation respects does not satisfy §14.
 
-The Phase 0 migration seeds one revision from every existing authoritative row. The repository has no migration facility at all today — see §13, where adding one is the first Phase 0 task.
+The Phase 0A migration seeds one revision from every existing authoritative row.
 
-A `chapter_plan` payload owns title, **planned** summary, POV, target word count, tension, hook intent, beats, key events, and active entity/thread ids. Hand editing or committing a different beat sheet creates a child plan revision; outline regeneration only creates candidates.
+**Chapter workspace shell.** Today `chapters.title`, `summary`, and `beats` are `NOT NULL`, so a row cannot exist before a plan is authored. Phase 0B makes a `chapters` row a workspace identity that can exist without a committed plan:
+
+- `project_id`, `chapter_number`, optional `arc_id`
+- `active_plan_revision_id = null` until **Commit plan**
+- `accepted_summary_revision_id = null` until settlement
+- `working_plan_json` + `working_plan_updated_at` — autosaved working copy
+- projected title/summary/beats may stay as nullable convenience columns; they are not the plan
+
+Generated and hand-edited plan candidates attach to that shell (`generation_options.reference_id = chapter id`). Pinning threads and editing beats updates `working_plan_json`. That is not a plan revision. **Commit plan** copies the working payload into `authoritative_revisions` (`target_type = chapter_plan`) and sets `active_plan_revision_id`. The author can leave and resume: the working copy is what reload restores.
+
+A `chapter_plan` payload owns title, **planned** summary, POV, target length, tension, hook intent, beats, key events, and active entity/thread ids. Outline regeneration only creates candidates.
 
 A `chapter_summary` payload owns the **accepted post-write summary** and actual final hook, and names its source draft. Accepting settlement creates that revision and updates `chapters.accepted_summary_revision_id`. The context compiler reads accepted summaries from settled preceding chapters and never substitutes the active plan's planned summary. `chapters.summary` may remain temporarily as the projected planned summary for compatibility, but it is not post-write continuity.
 
-### 8.3 Draft revision identity
+### 8.3 Draft revision identity and working prose
 
 The `expectedRevision` argument in §11 and the stale-draft test (§16 test 4) need a revision to be a nameable thing. `chapter_drafts` currently has `version` and nothing else: no content hash, no parent, no updated timestamp, and no route that persists an edited prose body at all.
+
+The same working-copy split as plans:
+
+- `chapters.working_prose` + `working_prose_updated_at` + `working_prose_based_on_draft_id` — autosaved editor buffer. Keystrokes do not create revisions. Reload restores this buffer.
+- **Save revision** (`POST /chapters/:id/draft-revisions` or `POST /drafts/:id/revisions`) writes a new immutable `chapter_drafts` row from that buffer.
+- L1 and approval bind to that saved row, never to the unsaved buffer.
 
 A **revision is a new immutable `chapter_drafts` row**, never an update of an existing one:
 
@@ -415,7 +451,7 @@ chapter_drafts
 - is_partial           cancelled or failed generations can never be approved
 ```
 
-Hand-editing prose therefore needs an endpoint (`POST /drafts/:id/revisions`) that writes a child row. Approval stores the approved revision id on the chapter; earlier revisions stay readable.
+Approval stores the approved revision id on the chapter; earlier revisions stay readable. Immutable revisions protect history only after a revision is saved — they do not protect an unsaved 2,500-word edit, which is why the working copy is durable in SQLite (§8.9).
 
 ### 8.4 Draft segments (Phase 4 only)
 
@@ -465,7 +501,13 @@ generation_runs
 - completed_at
 ```
 
-SQLite stores cancellation status, not an `AbortSignal`. The server keeps a small in-process `runId → AbortController` map and threads the signal through every HTTP adapter and CLI child process. Stop sets `cancel_requested_at`, aborts the controller/process, and persists only emitted text as a partial candidate. On process startup, orphaned `running` rows become `interrupted` — a one-pass sweep, not a recovery protocol (§0). Phase 4 Resume creates a new run linked by `resumed_from_run_id` and reuses the frozen request and receipt; no provider-level continuation is promised.
+SQLite stores cancellation status, not an `AbortSignal`. The server keeps a small in-process `runId → AbortController` map and threads the signal through every HTTP adapter and CLI child process. Stop sets `cancel_requested_at`, aborts the controller/process, and persists only emitted text as a partial candidate.
+
+**Cancellation wins the finalization race.** Once `cancel_requested_at` is set, the same transaction that would persist a complete candidate must re-read that flag. If it is set, the run is `cancelled` and any text is `is_partial`, even if the provider returned a full response before its abort was observed (test 26).
+
+CLI child processes that exit non-zero are `failed` even when stdout is non-empty; that stdout is a partial candidate, not a successful completion. The present CLI adapter treats non-zero exit plus non-empty output as success. Because Windows is the primary target, Phase 0C includes a real process-tree termination test in addition to the delayed Mock-provider test (test 27).
+
+On process startup, orphaned `running` rows become `interrupted` — a one-pass sweep, not a recovery protocol (§0). Phase 4 Resume creates a new run linked by `resumed_from_run_id` and reuses the frozen request and receipt; no provider-level continuation is promised.
 
 ### 8.6 Audit findings and waivers
 
@@ -504,27 +546,51 @@ Two further consequences the UI depends on: `AuditResult` must stop reducing L2 
 
 ### 8.7 Settlement proposals
 
-Canon proposals are ephemeral JSON returned by `analyzeDraftForCanonUpdates`, and `apply-proposal` mutates canon straight from a request body. The current engine does **not** extract thread transitions. Phase 0 adds a focused `SettlementAnalyzer` in `src/core/sync/`: it may reuse `CanonSyncEngine` for entity candidates, but separately compares active plot threads and emits identified `thread_status` proposals. A `SettlementService` persists and applies all proposal kinds individually. Settlement (§5.1) and the Review Ledger (§6) use these rows:
+Canon proposals are ephemeral JSON returned by `analyzeDraftForCanonUpdates`, and `apply-proposal` mutates canon straight from a request body. The current engine does **not** extract thread transitions. Phase 0E adds a focused `SettlementAnalyzer` in `src/core/sync/`: it may reuse `CanonSyncEngine` for entity candidates, but separately compares active plot threads and emits identified `thread_status` proposals. A `SettlementService` persists and applies all proposal kinds individually. Settlement (§5.1) and the Review Ledger (§6) use these rows:
 
 ```
+settlement_runs
+- id, chapter_id, source_draft_id
+- status            completed | unavailable | failed
+- error
+- created_at
+
 settlement_proposals
 - id
 - project_id
 - chapter_id
-- source_draft_id
+- source_draft_id      null for author-added rows
+- origin               analyzer | author
 - kind          summary | character_state | power | inventory | new_entity |
                 timeline | thread_status | term | hook
 - criticality   continuity_critical | deferrable
 - payload
-- quoted_evidence      the sentence that justified it
+- quoted_evidence      required for analyzer-origin chapter-derived rows
 - confidence
 - decision      pending | accepted | rejected | deferred
+- decision_note        required when rejecting a continuity_critical row that has quoted_evidence
 - prior_revision_id       for updates to existing authoritative state
 - resulting_revision_id
 - decided_at
 ```
 
-The service rejects `deferred` for `continuity_critical` rows. `Continue` requires: no pending critical rows; every rejected critical update names a valid unchanged `prior_revision_id` (a rejected proposed creation explicitly means no object is created); and `chapters.accepted_summary_revision_id` points to a summary sourced from the approved draft. Summary rejection therefore cannot complete settlement. `CanonProposalSchema` and the thread proposal schema gain the quoted-evidence field; a chapter-derived proposal without evidence cannot be accepted. Setup option commits use option lineage instead and do not require a prose quote.
+The service rejects `deferred` for `continuity_critical` rows. `Continue` requires: no pending critical rows; every rejected critical update names a valid unchanged `prior_revision_id` (a rejected proposed creation explicitly means no object is created); and `chapters.accepted_summary_revision_id` points to a summary sourced from the approved draft (or from a manual actual-summary the author entered). Summary rejection therefore cannot complete settlement.
+
+Analyzer `unavailable` or `failed` does not block Continue by itself: the author may add missing proposals, enter the actual summary by hand, and decide every continuity-critical item. `CanonProposalSchema` and the thread proposal schema gain the quoted-evidence field; an analyzer-origin chapter-derived proposal without evidence cannot be accepted. Author-origin rows carry the author's note instead. Setup option commits use option lineage instead and do not require a prose quote.
+
+### 8.8 Reopening a settled chapter
+
+Settled chapters are **read-only by default**. The contract defines stale audits and stale current-run inputs; it also needs a rule for the common long-form case: chapter 8 is changed after chapters 9–20 have already been approved and settled.
+
+- **Reopen chapter** is an explicit operation.
+- Accepting a changed plan, draft, or settlement for chapter `N` sets `projects.continuity_dirty_from_chapter = N + 1`.
+- All later chapters display **continuity at risk** (`workflow-state.continuity = "at_risk"`). Existing prose is preserved and **not** automatically unapproved.
+- Export and new continuation warn; Continue onto a new chapter **blocks** until the dirty range is reconciled (author reviews or re-settles from `N+1` forward, then clears the flag).
+- One project-level chapter number is enough. No provenance graph.
+
+### 8.9 Local-first data safety
+
+Immutable revisions protect history only after a revision is saved. They do not protect an unsaved edit or the sole local database during migration. Before the 20-chapter experiment, the desk shows **Saving / Saved / Save failed**, autosaves working plan and working prose, and exposes the database file path. Phase 0A takes a SQLite backup before each migration step. The app also offers manual project backup/restore and a snapshot export of the project (not a second manuscript copy — the same derived-export rule as §7).
 
 ---
 
@@ -534,7 +600,7 @@ Setup and the chapter loop are **not** already served. The previous “Ready / r
 
 ### 9.1 Direct-write and destructive paths
 
-The first group violates invariant 1: generation writes authoritative rows. The second group violates §14: manual routes overwrite or delete authoritative rows with no prior version left behind. Phase 0 has to close both, because a revision model that only generation respects is not a revision model.
+The first group violates invariant 1: generation writes authoritative rows. The second group violates §14: manual routes overwrite or delete authoritative rows with no prior version left behind. Phase 0B has to close both, because a revision model that only generation respects is not a revision model.
 
 | Location | What happens today |
 |---|---|
@@ -549,7 +615,7 @@ The first group violates invariant 1: generation writes authoritative rows. The 
 | `OptionRepository.selectOption` | Clears every other selection in the same stage/reference. Conflicts with independent multi-commit of characters. |
 | `StoryBibleManager.generatePremiseOptions` | `clearOptions` then save. The delete is not limited to unselected rows despite the comment: the previously committed option is destroyed too, so the active bible loses its provenance. |
 | `CanonManager.commitCharacterOption` / `commitWorldOption` | Commit is destructive on the **write** side: when an entity of the same name exists, it is overwritten in place via `updateEntity` with the whole candidate payload. No prior version survives, which violates §14. |
-| `PUT /chapters/:id` | Merges an arbitrary request body, including `chapter_number`, `status`, and `approved_draft_id`. Acceptable for beat editing; must not remain the path that flips approval state. |
+| `PUT /chapters/:id` | Merges an arbitrary request body, including `chapter_number`, `status`, and `approved_draft_id`. Beat and thread-pin edits belong on the working plan (§8.2), not this catch-all; it must not remain the path that flips approval state. |
 | `PUT /canon/:id` · `POST /projects/:id/canon` · `POST /projects/:id/termbase` | Manual authoring writes authoritative rows straight from a request body. `updateEntity` merges and `UPDATE`s in place; `addTerm` upserts. No prior version survives, so the §14 violation the commit path is being fixed for also arrives through the hand-edit door. |
 | `DELETE /canon/:id` · `DELETE /termbase/:id` · `DELETE /chapters/:id` | Hard `DELETE FROM` on authoritative rows. No repository has a soft-delete or retired-pointer path, so a deleted entity takes its history with it. |
 
@@ -563,24 +629,26 @@ Premise / character / world generate-then-select **do** exist, and those three s
 
 | UX capability | Status | Missing piece |
 |---|---|---|
-| Option boards (premise, characters, world) | **Partial** | Renderer plus `generation_batches`, non-exclusive commit, discarded/committed status, and parent ids (§8.1, Phase 2). Not “no new backend.” |
-| Arc / outline / term candidate boards | **Missing** | Split generate vs commit; stop `createArc` / `updateChapter` / `addTerm` from generate |
-| Beat / prose candidate boards | **Partial** | `generation_options.stage` allows `beats` and `draft`; no batch identity; drafts accumulate as rows but outline regen overwrites the chapter plan |
+| Option boards (premise, characters, world) | **Partial** | Phase 0B: `source_run_id` and never-delete on regenerate (test 22). Phase 2: status, lineage, non-exclusive commit, field comparison, merge preview (§8.1). Not “no new backend.” |
+| Arc / outline / term candidate boards | **Missing** | Split generate vs commit; stop `createArc` / `updateChapter` / `addTerm` from generate (Phase 0B) |
+| Beat / prose candidate boards | **Partial** | `generation_options.stage` allows `beats` and `draft`; no `source_run_id`; drafts accumulate as rows but outline regen overwrites the chapter plan |
+| Chapter workspace + working copies | **Missing** | `chapters` requires title/summary/beats today; need a shell with nullable plan, `working_plan_json`, `working_prose` (§8.2, §8.3) |
 | Beat-scoped regeneration / segmented prose | **Missing** | Segment representation, replacement candidates, frozen context per beat, audit invalidation |
 | Context evidence pane | **Partial** | Compiler returns concatenated prompts and `chars/4` estimates. No source IDs, truncation list, knowledge scope, immutable receipt, or locale-aware tokens. Secrets are injected. Entire termbase is included. Previous prose and open threads are absent. Empty `active_canon_ids` silently falls back to the first five entities. System prompt hardcodes Qi / treasures / cultivation combat / sect politics. |
 | Hand-edited prose as a revision | **Missing** | No endpoint persists edited prose. `POST /drafts/revise` returns a bare string and writes nothing; `chapter_drafts` has no parent, hash, or origin (§8.3). Loop step 4 has no backend at all. |
 | Separable L1 / L2 audit result | **Missing** | `AuditResult` has one `passed` boolean and one merged `issues` array, re-audit overwrites `audit_summary`, and findings carry no layer. Needed by §4.4 ordering, §11 item 4, and §16 test 6 (§8.6). |
 | Draft approval with gates | **Missing** | `approveDraft(draftId, expectedRevision, waiverIds)` domain service; atomic chapter pointer mutation |
-| Chapter settlement | **Missing** | Planned vs accepted summary; persisted classified proposals; Continue blocked on critical items |
-| Plot threads exist at all | **Missing** | `createThread` / `updateThread` have no callers; no route, service, or generator creates a thread, and `BeatGenerator` discards the `active_plot_threads` it asks for (§9.1). Thread CRUD plus outline-commit persistence of `active_plot_thread_ids` is a Phase 0 prerequisite for the ledger, settlement, and test 9 |
-| Canon / thread proposal inbox | **Missing** | Persisted proposals with source draft, quoted evidence, decision status (§8.7). `GET /projects/:id/outline` exposes threads and `PUT /chapters/:id` can pin ids, but there is no thread proposal route, thread extractor, or evidence field on `CanonProposalSchema` |
+| Chapter settlement | **Missing** | Planned vs accepted summary; persisted classified proposals; analyzer status; edit-and-accept / add-missing / manual summary; Continue blocked on critical items; no deadlock on analyzer outage (§8.7) |
+| Plot threads exist at all | **Missing** | `createThread` / `updateThread` have no callers; no route, service, or generator creates a thread, and `BeatGenerator` discards the `active_plot_threads` it asks for (§9.1). Thread CRUD plus plan-commit persistence of working-plan thread ids is a Phase 0E prerequisite for the ledger, settlement, and test 9 |
+| Canon / thread proposal inbox | **Missing** | Persisted proposals with source draft, quoted evidence, decision status, decision note (§8.7). `GET /projects/:id/outline` exposes threads and `PUT /chapters/:id` can pin ids, but there is no thread proposal route, thread extractor, or evidence field on `CanonProposalSchema` |
 | Non-destructive manual edits | **Missing** | `PUT /canon/:id`, `POST /projects/:id/termbase`, and the three `DELETE` routes overwrite or hard-delete authoritative rows (§9.1). They must route through the same commit service as candidate and settlement commits (§8.2) |
-| Schema migration | **Missing** | `initializeSchema` only `exec`s `schema.sql`, which is entirely `CREATE TABLE IF NOT EXISTS`; there is no `ALTER TABLE` or version pragma anywhere in the tree. Phase 0 adds ~10 tables and ~12 columns on 6 existing tables — on an existing database none of the columns appear, and the failure surfaces at runtime rather than at `tsc` |
+| Schema migration | **Missing** | `initializeSchema` only `exec`s `schema.sql`, which is entirely `CREATE TABLE IF NOT EXISTS`; there is no `ALTER TABLE` or version pragma anywhere in the tree. Later slices add tables and columns — on an existing database none of them appear, and the failure surfaces at runtime rather than at `tsc`. Phase 0A adds the runner, backup, and rollback (tests 21, 23) |
 | Queryable quality debt | **Missing** | Audit findings as rows bound to a draft revision, plus waiver records (§8.6) |
-| Working Stop | **Missing** | `generation_runs` + `AbortController` through every provider and CLI process; required before Phase 1 |
+| Working Stop | **Missing** | `generation_runs` + `AbortController` through every provider and CLI process; cancellation wins the persist race; CLI non-zero is failed; required in Phase 0C |
 | Resume | **Missing** | Linked replacement run using the frozen request and receipt; Phase 4 |
 | Approved-only export | **Missing** | Current Markdown/TXT/HTML exporters fall back to the newest draft (`listDraftsForChapter(...)[0]`, ordered `version DESC`) when no approved pointer exists; enforce §7 |
-| Derived workflow state | **Missing** | `GET /chapters/:id/workflow-state` |
+| Derived workflow state | **Missing** | `GET /chapters/:id/workflow-state` returning facets (§4.2), not one enum |
+| Retroactive reopen | **Missing** | Settled chapters are writable in place today; need read-only-by-default, Reopen, and `continuity_dirty_from_chapter` (§8.8) |
 | Named stream events | Partial | `initSSE` already emits `error` and `done`. Rename `token` → `delta`, replace `completed`/`draft_saved`, and add `started`/`progress`/`warning`/`failed`/`cancelled` |
 
 The existing happy-path integration test certifies the **old** workflow: direct term/arc/outline writes, approve through the repository, automatically apply the first canon proposal. It is not evidence that the new invariants hold.
@@ -614,7 +682,7 @@ Knowledge scope — do not simply strip all secrets. Uncontrolled inclusion is t
 - safe for writer
 - safe for reviewer
 
-Compiler corrections the evidence pane will expose (Phase 0/3):
+Compiler corrections the evidence pane will expose (Phase 0C/3):
 
 1. Scope secrets instead of dumping `secrets` into every writer prompt (`formatEntities`).
 2. Send chapter-relevant terms, not the entire termbase (`buildTermbaseGlossary`).
@@ -623,7 +691,7 @@ Compiler corrections the evidence pane will expose (Phase 0/3):
 5. Replace `characters / 4` with an honest estimate and actual truncation against a budget, recording drop reasons.
 6. Stop hardcoding Qi circulation, spiritual treasures, cultivation combat, and sect politics when the project is not in that register. This is not only the compiler's system prompt: `ConsistencyAuditor` audits “cultivation power scaling” and reports `Realm:` for every entity, all five `RevisionEngine` action prompts assume xianxia (“crackle and heat of Qi”, “sect prestige”, “Daoist concepts”), and `BeatGenerator` asks for an “evocative xianxia/progression chapter title”. A litrpg or sci-fi project inherits all of it. `register.rules.ts` is already wired — the compiler calls `getRegisterStyle(project.inspiration_tradition)` and uses its name and guidelines — and then hardcodes a xianxia “Prose Rhythm” block four lines below that call. The work is to move that block, and the auditor, reviser, and outliner equivalents, into the register module; not to introduce a module that already exists.
 
-Structurally, `CompiledContext` returns concatenated strings (`systemPrompt`, `fullCompiledUserPrompt`) with three char-count numbers. The enabling change is for the compiler to return **structured sources** that the receipt is built from; the flat strings become a rendering of those sources, not the source of truth. Phase 1 freezes a minimal receipt (source ids, inclusion reason, estimate, run and model); Phase 3 adds the knowledge-scope, truncation, and diff views on top of it.
+Structurally, `CompiledContext` returns concatenated strings (`systemPrompt`, `fullCompiledUserPrompt`) with three char-count numbers. The enabling change is for the compiler to return **structured sources** that the receipt is built from; the flat strings become a rendering of those sources, not the source of truth. Phase 1 freezes a minimal receipt (source ids, inclusion reason, estimate, run and model) from 0C persistence; Phase 3 adds the knowledge-scope, truncation, and diff views on top of it.
 
 ---
 
@@ -672,24 +740,43 @@ Safer default grammar (Windows and macOS variants shown in the UI; all shortcuts
 
 The previous Phase A–F order (Story Setup with “no new backend”, then Chapter Desk on the current SSE route, then audits, then proposals, then cancellation) would expose direct-mutating generation, un-abortable streams, unconditional approval, and ephemeral canon proposals under a UI that visually promised the new invariants.
 
-**Phase 0 — close the invariant gaps** (before broad UI work)
+**Phase 0 is five slices, not one task.** Do not assign the whole list as a single Codex run or isolated commit. Each slice lands with only its tagged tests plus all earlier-slice tests. Broad UI waits until 0A–0E pass.
 
-- **Add a migration runner first.** `initializeSchema` only `exec`s `schema.sql`, which is entirely `CREATE TABLE IF NOT EXISTS`, and no `ALTER TABLE` exists anywhere in the tree — so every new column in this phase silently never reaches an existing database, and the failure appears at runtime rather than at `tsc`. A `PRAGMA user_version` counter with an ordered list of steps is enough. Per §0 this is one runner, not a migration culture. Nothing else in this phase is safe to start without it.
-- Stop `clearOptions` from deleting a committed (selected) premise option. Filter the existing delete; do not introduce the Phase 2 option model to do it (§8.1, test 22).
-- Make arc, outline, term, and revision generation non-authoritative.
-- Add `authoritative_revisions` and active pointers for entities, terms, plot threads, arcs, chapter plans, and accepted chapter summaries (§8.2). Every commit leaves the prior version readable.
-- Route the manual CRUD routes through that same commit service, and replace the three hard-`DELETE` routes with retirement of the active pointer (§8.2, §9.1). Hand edits and deletes leave history behind exactly as commits do.
-- Add thread origination: thread CRUD, and persistence of `active_plot_thread_ids` when a chapter plan is committed — so the §4.2 ledger, the settlement analyzer, and its `thread_status` proposals have rows to operate on at all (§9.1).
-- Give drafts a revision identity — immutable child rows, content hash, origin, partial flag — and an endpoint that persists a hand-edited revision (§8.3).
-- Persist immutable context receipts and generation runs (§8.5).
-- Split the audit result by layer and persist findings, audit-run status, and waivers as rows (§8.6).
-- Add the settlement analyzer/service and persist classified canon/thread/summary proposals with source draft and quoted evidence (§8.7).
-- Enforce audit/waiver rules in `approveDraft` (§11).
-- Propagate `AbortSignal` through every HTTP provider and terminate CLI child processes on Stop; cancelled output remains partial and unapprovable.
-- Add stale-input checks for context and audit receipts.
-- Make existing export routes approved-only (§7).
-- Replace or extend the integration test around these boundaries (§16).
-- Do not ship option-board or Chapter Desk UI in this phase.
+**Phase 0A — Persistence floor**
+
+- Add one ordered migration runner based on `PRAGMA user_version`. `initializeSchema` only `exec`s `schema.sql` (`CREATE TABLE IF NOT EXISTS`); there is no `ALTER TABLE` anywhere in the tree. Every later schema change is one transactional, tested step on this runner — no ORM framework, downgrade graph, or distributed locking.
+- Pre-migration SQLite backup; transaction rollback on failure; idempotent startup; visible recovery error instead of opening a half-migrated project.
+- Schema backfill test from the pre-Phase-0 database (test 21) plus backup/rollback (test 23).
+- Documentation authority is this commit; do not re-open `SPEC.md` as a second workflow contract.
+
+**Phase 0B — Authority boundary**
+
+- Chapter workspace identity: nullable plan fields, `working_plan_json`, `active_plan_revision_id` (§8.2, test 24).
+- `authoritative_revisions` and active pointers; commit service; seed one revision from every existing authoritative row; manual edit and retirement paths (tests 12, 19).
+- Make arc, outline, term, and thread **generation** non-authoritative (test 1). Regenerating an existing chapter never overwrites its accepted plan (test 2).
+- `generation_options.source_run_id` (grouping UUID, not yet a FK); regenerate **never deletes** option rows (test 22). Do not implement Phase 2 status/lineage/comparison here.
+- Approved-only export (§7, test 16).
+- Do not ship option-board or Chapter Desk UI.
+
+**Phase 0C — Draft/run boundary**
+
+- Immutable draft revisions; working prose buffer; save creates a child row (tests 13, 25).
+- `generation_runs` (id matches existing `source_run_id` values) and minimal `context_receipts` (test 17’s backend half).
+- `AbortSignal` through every HTTP adapter; CLI process-tree abort on Windows; cancellation wins the persist race; CLI non-zero + stdout is failed/partial (tests 7, 26, 27).
+- Failed/cancelled output is `is_partial` and unapprovable.
+
+**Phase 0D — Audit and approval**
+
+- L1 runs/findings as rows; waivers; stale-input detection (tests 4, 5).
+- Distinct L2 status shape on `AuditResult` (`not_run` recorded in Phase 1; live L2 is Phase 3, test 6).
+- Atomic `approveDraft(draftId, expectedRevision, waiverIds)` (§11).
+
+**Phase 0E — Settlement and continuation**
+
+- Thread origination: CRUD plus persisting working-plan thread ids on plan commit (test 20).
+- `settlement_runs` / `settlement_proposals` with quoted evidence, edit-and-accept, author-added rows, analyzer status, decision notes (tests 9, 28).
+- Accepted actual summary; Continue gate (tests 10, 18).
+- Reopen + `continuity_dirty_from_chapter` (test 29).
 
 **Phase 1 — one complete chapter vertical slice**
 
@@ -697,36 +784,36 @@ Smallest usable Chapter Desk against the Mock provider and one project fixture:
 
 ```
 beat candidate
-→ context receipt
+→ auto-frozen context receipt
 → one draft candidate
-→ hand-edit revision if needed
+→ working-prose edit / save revision if needed
 → L1
 → approval
-→ settlement
+→ settlement (with manual fallback)
 → next chapter
 ```
 
-Full-chapter drafts only. Stop performs real provider/CLI cancellation. Hand edits create revisions, but there is no automated repair or beat-scoped regeneration. L2 remains `not_run` until Phase 3. No Story Setup polish. Beat alternatives in this phase use plain `generation_options` rows without batch identity — the Phase 2 option model is not a prerequisite. One generate writes 2–3 rows for this chapter (`stage = beats`, `reference_id = chapter id`); the author picks one and commits it to the plan pointer. Regeneration in this phase replaces uncommitted rows for that `reference_id` only and does not touch `active_plan_revision_id`. Hand-edit of the committed plan is the iteration path. Cross-batch compare waits for Phase 2. What protects an accepted plan from regeneration here is the Phase 0 plan revision and active pointer (test 2), not the option model. The context receipt is frozen from this phase in its minimal form (§10) even though its richer views arrive in Phase 3 — a receipt that starts existing only in Phase 3 cannot be what Phase 1 approved against.
+Visible phases are Plan / Write / Finalize. Full-chapter drafts only. Stop is real. L2 remains `not_run` until Phase 3. No Story Setup polish. Beat alternatives use `generation_options` with `source_run_id` and `reference_id = chapter id` (the workspace shell). One generate writes 2–3 rows; the author picks one into the working plan and **Commit plan** writes the pointer. Regeneration appends a new run and does not touch `active_plan_revision_id` or delete earlier rows. Default list is the latest run; “Previous runs” discloses the rest. Hand-edit of the working plan is the iteration path. Field-level comparison waits for Phase 2. Workflow-state returns facets (test 30). The receipt is frozen from this phase in its minimal form (§10) even though richer views arrive in Phase 3.
 
 **Phase 2 — the option model, then the boards**
 
-Introduce candidate batches, option status and lineage, and non-exclusive commit (§8.1), and mark uncommitted options `superseded` on regenerate instead of deleting them (committed-row retention is already Phase 0, test 22). Then apply the same candidate UI to premise, characters, world, termbase, arc, plot threads, and chapter planning, **after** every stage has safe backend semantics. The schema half lands before the first board renders. This is Story Setup.
+Add option `status`, lineage, non-exclusive commit, field-level comparison tray, and merge preview showing which parent contributed each field (§8.1). Mark uncommitted options `superseded` on regenerate (never-delete is already 0B, test 22; test 14 covers supersede). Then apply the same candidate UI to premise, characters, world, termbase, arc, plot threads, and chapter planning, **after** every stage has safe backend semantics. This is Story Setup.
 
 **Phase 3 — evidence and continuity depth**
 
-Evidence-bearing L2; canon/thread inboxes; overdue warnings; quality debt; context-source, knowledge-scope, and truncation views; derived workflow-state. **This phase delivers the Review Ledger surface** (§6) for deferrable proposals, quality debt, and read-only run history; continuity-critical settlement remains inline on the Chapter Desk from Phase 1. Interrupted runs show their frozen request, but Resume is not enabled until Phase 4.
+Evidence-bearing L2; canon/thread inboxes; overdue warnings; quality debt; context-source, knowledge-scope, and truncation views. **This phase delivers the Review Ledger surface** (§6) for deferrable proposals, quality debt, and read-only run history; continuity-critical settlement remains inline on the Chapter Desk from Phase 1. Interrupted runs show their frozen request, but Resume is not enabled until Phase 4. Workflow facets already exist from Phase 1 (test 30).
 
 **Phase 4 — segmented drafting and recovery**
 
-Beat replacement candidates; segment-aware partial recovery; Resume as a linked replacement run from the frozen request and receipt; run-history actions. Real abort and whole-draft partial candidates already exist from Phase 0/1.
+Beat replacement candidates; segment-aware partial recovery; Resume as a linked replacement run from the frozen request and receipt; run-history actions. Real abort and whole-draft partial candidates already exist from Phase 0C/1.
 
 **Phase 5 — reader, export, and workflow polish**
 
 **This phase delivers the Reader / Export surface** (§7). Full keyboard grammar, command palette, continuous reader, layout persistence, optional bounded multi-chapter operation that **pauses on any unresolved gate** and queues output as candidates.
 
-Optional autopilot only after Phases 0–4 are proven by the 20-chapter Mock experiment.
+Optional autopilot only after Phases 0A–4 are proven by the 20-chapter Mock experiment.
 
-Every phase ends with `npm test` and `npx tsc --noEmit`, and every feature must be operable against the mock provider.
+Every slice and phase ends with `npm test` and `npx tsc --noEmit`, and every feature must be operable against the mock provider. Start implementation at Phase 0A, not at the Chapter Desk.
 
 ---
 
@@ -739,9 +826,12 @@ Every phase ends with `npm test` and `npx tsc --noEmit`, and every feature must 
 - **No AI-detector or originality percentage** presented as a quality, authorship, or copyright signal.
 - **No green audit badge when the auditor was skipped, failed to run, or failed to parse.** Show `not_run`, `unavailable`, or `failed`.
 - **No full-bible / full-corpus context toggle.**
-- **No destructive overwrite.** Drafts, summaries, canon entities, terms, plot threads, arcs, and chapter plans always leave a prior version behind. Regeneration must not clobber an accepted plan.
+- **No destructive overwrite.** Drafts, summaries, canon entities, terms, plot threads, arcs, chapter plans, and generation options always leave a prior version behind. Regeneration must not clobber an accepted plan and must not delete earlier candidates.
+- **No revision per keystroke.** Working copies autosave; Commit plan / Save revision are the authoritative transitions.
+- **No single combinatorial workflow enum.** Return facets (§4.2).
 - **No provider keys in the browser**, and no manuscript text in default logs.
 - **No UI that promises choice-first while generate routes still write authoritative rows.**
+- **No assigning all of Phase 0 as one implementation task.**
 
 ---
 
@@ -749,40 +839,50 @@ Every phase ends with `npm test` and `npx tsc --noEmit`, and every feature must 
 
 `RESEARCH.md` distinguishes implementation evidence from README claims, records limitations, and resists importing graph databases, queues, and worker fleets. That synthesis is useful. It does **not** demonstrate causally that cheap rejection produces higher-quality prose; no shared literary benchmark was run.
 
-Do not restate the corpus as unambiguous about quality. The 20-chapter Mock experiment is where V2 tests whether this control pattern holds continuity (order, approved revisions, summaries, threads, canon history) — not a claim that it already produces better literature.
+Do not restate the corpus as unambiguous about quality. The 20-chapter Mock experiment is where V2 tests whether this control pattern holds continuity (order, approved revisions, summaries, threads, canon history, candidate preservation, export boundaries) — not a claim that it already produces better literature. It will **not** validate usability or prose quality.
 
-Primary per-repository proof is missing from the committed tree: `Research/` is specified to keep `RESEARCH.md` while ignoring third-party clones (`Research/*/`). Compact report artifacts (upstream URL, pinned commit, files inspected, tests attempted, caveats, license, lessons for V2) plus a `manifest.json` and a link-check should exist before treating individual repo citations as independently verifiable. Do not commit the clones.
+Add a separate author trial, after the Mock experiment, measuring: time and interactions per chapter; candidate rejection and merge rate; number of manual corrections to settlement proposals; context omissions noticed by the author; audit waivers; continuity defects found after chapters 10 and 20; whether settlement becomes tedious over repeated use.
+
+Primary per-repository proof is missing from the committed tree: `Research/` is specified to keep `RESEARCH.md` while ignoring third-party clones (`Research/*/`). Compact report artifacts (upstream URL, pinned commit, files inspected, tests attempted, caveats, license, lessons for V2) plus a `manifest.json` and a link-check should exist before treating individual repo citations as independently verifiable. Do not commit the clones. That work does not block Phase 0A.
 
 ---
 
 ## 16. Tests that define readiness
 
-The suite is cumulative. Phase 0/1 tests must pass before broad UI work; Phase 3 and Phase 4 tests gate those capabilities; the experiment test gates autopilot. Replace or extend `tests/integration/workflow.test.ts` so it proves these boundaries rather than the old mutation-first pipeline:
+The suite is cumulative. Each 0A–0E slice and later phase is ready when its tagged tests and all earlier tests pass. Broad UI waits until 0A–0E pass. Replace or extend `tests/integration/workflow.test.ts` so it proves these boundaries rather than the old mutation-first pipeline:
 
-1. **[Phase 0]** Regenerating an arc, termbase, or chapter outline changes no authoritative row until explicit commit.
-2. **[Phase 0]** Regenerating an existing chapter never overwrites its accepted plan.
+1. **[Phase 0B]** Regenerating an arc, termbase, or chapter outline changes no authoritative row until explicit commit.
+2. **[Phase 0B]** Regenerating an existing chapter never overwrites its accepted plan.
 3. **[Phase 2]** Character candidates can be committed independently from the same batch.
-4. **[Phase 0]** An unaudited draft, an edited draft, or a draft whose plan/canon/termbase/rule inputs changed after L1 cannot be approved.
-5. **[Phase 0]** A hard L1 finding requires a correction or recorded waiver.
+4. **[Phase 0D]** An unaudited draft, an edited draft, or a draft whose plan/canon/termbase/rule inputs changed after L1 cannot be approved.
+5. **[Phase 0D]** A hard L1 finding requires a correction or recorded waiver.
 6. **[Phase 3]** L2 parse/provider failure produces `unavailable`, never `passed`; skipping L2 produces `not_run`.
-7. **[Phase 1]** Cancelling a delayed Mock stream reaches the provider, persists at most a partial candidate, and finalizes nothing.
+7. **[Phase 0C]** Cancelling a delayed Mock stream reaches the provider, persists at most a partial candidate, and finalizes nothing.
 8. **[Phase 4]** Beat regeneration changes only the selected segment and invalidates the old audit.
-9. **[Phase 0]** Canon and thread proposals carry source draft, quoted evidence, and decision status.
-10. **[Phase 1]** The next chapter cannot start while a critical proposal is pending/deferred or no accepted actual summary exists; rejecting a summary does not satisfy the gate.
+9. **[Phase 0E]** Canon and thread proposals carry source draft, quoted evidence, and decision status.
+10. **[Phase 0E]** The next chapter cannot start while a critical proposal is pending/deferred or no accepted actual summary exists; rejecting a summary does not satisfy the gate.
 11. **[Phase 4]** Restarting marks an orphaned run interrupted; Resume creates one linked replacement run with the same frozen request and receipt and does not start automatically.
-12. **[Phase 0]** Committing a candidate or settlement change over an existing entity, term, plot thread, arc, summary, or plan leaves the prior authoritative revision readable.
-13. **[Phase 0]** A hand-edited draft persists as a new revision, and the edit invalidates the audit bound to its parent.
+12. **[Phase 0B]** Committing a candidate or settlement change over an existing entity, term, plot thread, arc, summary, or plan leaves the prior authoritative revision readable.
+13. **[Phase 0C]** Saving working prose persists a new draft revision, and that save invalidates the audit bound to its parent. Keystrokes alone do not create a revision.
 14. **[Phase 2]** Regenerating a stage leaves previously committed options in place and marks only prior active, uncommitted options superseded.
-15. **[Experiment]** A deterministic 20-chapter Mock run preserves chapter order, approved revisions, accepted summaries, threads, and canon history.
-16. **[Phase 0]** Single-chapter export rejects an unapproved chapter; full export rejects incomplete projects unless `partial=true`, and partial export never includes unapproved prose.
+15. **[Experiment]** A deterministic 20-chapter Mock run preserves chapter order, approved revisions, accepted summaries, threads, candidate option rows, and canon history.
+16. **[Phase 0B]** Single-chapter export rejects an unapproved chapter; full export rejects incomplete projects unless `partial=true`, and partial export never includes unapproved prose.
 17. **[Phase 1]** A context receipt is immutable, exposes the exact application-authored messages/options plus included and dropped sources, and remains attributable to its run history.
-18. **[Phase 1]** After settlement, the next chapter compiler uses the accepted actual summary and never the planned outline summary.
-19. **[Phase 0]** A hand edit through the manual canon or termbase routes leaves the prior authoritative revision readable, and no route hard-deletes an authoritative row — deletion retires the active pointer and the history survives.
-20. **[Phase 0]** A plot thread can be created and its status updated through a supported route; committing a chapter plan persists its referenced threads into `active_plot_thread_ids`; and the settlement analyzer can then emit a `thread_status` proposal against an existing thread.
-21. **[Phase 0]** Opening a database created by the pre-Phase-0 schema applies the migration in order, adds every new table and column, seeds one authoritative revision per existing row, and preserves existing project data.
-22. **[Phase 0]** Regenerating premises does not delete the option row already committed to the active bible. Uncommitted premise rows may still be removed; superseded-status and batch identity are Phase 2 (test 14).
+18. **[Phase 0E]** After settlement, the next chapter compiler uses the accepted actual summary and never the planned outline summary.
+19. **[Phase 0B]** A hand edit through the manual canon or termbase routes leaves the prior authoritative revision readable, and no route hard-deletes an authoritative row — deletion retires the active pointer and the history survives.
+20. **[Phase 0E]** A plot thread can be created and its status updated through a supported route; committing a chapter plan persists its referenced threads from the working plan; and the settlement analyzer can then emit a `thread_status` proposal against an existing thread.
+21. **[Phase 0A]** Opening a database created by the pre-runner schema applies pending `user_version` steps in order and preserves existing project data. Each later slice adds its own step on the same runner.
+22. **[Phase 0B]** Regenerating premises (or any stage) never deletes option rows, including uncommitted ones. Latest `source_run_id` is the default listing; older rows remain queryable. Superseded-status is Phase 2 (test 14).
+23. **[Phase 0A]** A pre-migration backup exists; a failing step rolls back and surfaces a recovery error; a second startup is idempotent and does not open a partially migrated project.
+24. **[Phase 0B]** A chapter workspace shell exists without a committed plan; beat edits and thread pins persist in `working_plan_json` without creating `authoritative_revisions`; **Commit plan** creates one revision and sets `active_plan_revision_id`.
+25. **[Phase 0C]** The editor working copy is not a draft revision; Save creates an immutable child row that audits bind to.
+26. **[Phase 0C]** Once cancellation is requested, a subsequent complete provider response is stored as `cancelled` / `is_partial`, not `completed`.
+27. **[Phase 0C]** CLI non-zero exit with stdout is `failed` / partial. A Windows process-tree abort terminates the child and does not finalize a complete candidate.
+28. **[Phase 0E]** Analyzer `unavailable` or `failed` does not deadlock Continue: the author can add a missing proposal, enter an actual summary by hand, and complete settlement. Rejecting a continuity-critical evidenced proposal requires a `decision_note`.
+29. **[Phase 0E]** Reopening and accepting a change to settled chapter N sets `continuity_dirty_from_chapter = N + 1`; later chapters report `continuity: "at_risk"`; existing prose is not auto-unapproved; Continue onto a new chapter blocks until reconciled.
+30. **[Phase 1]** `GET /chapters/:id/workflow-state` returns the facet object in §4.2, not a single combinatorial enum.
 
-Each phase is ready when its tagged tests and all earlier-phase tests pass. The complete manual-loop UX is working when the applicable tests pass against the mock provider **and**:
+Each slice is ready when its tagged tests and all earlier tests pass. The complete manual-loop UX is working when the applicable tests pass against the mock provider **and**:
 
 - A novel can be started and its first chapter approved-and-settled without typing a prompt by hand.
 - The author can answer “why did V2 send that?” from the Context tab’s application-authored receipt.
