@@ -36,7 +36,7 @@ test.describe("studio browser regressions", () => {
     expect(commitRequests).toBe(0);
   });
 
-  test("copies the complete selected plan and preserves a hand edit on commit", async ({ page }) => {
+  test("preserves the selected plan and hand edits across a delayed refresh and commit", async ({ page }) => {
     const plans: Array<Record<string, unknown>> = [];
     const commits: Array<Record<string, unknown>> = [];
     page.on("request", (request) => {
@@ -55,13 +55,30 @@ test.describe("studio browser regressions", () => {
       localStorage.setItem("wsv2.modelName", "mock-gpt4");
     });
     await page.goto(deskUrl);
+    const firstOption = page.locator("[data-option-id]").first();
+    await expect(firstOption).toBeVisible();
+    const originalOptionId = await firstOption.getAttribute("data-option-id");
+    let releaseRefresh!: () => void;
+    const refreshReleased = new Promise<void>((resolve) => { releaseRefresh = resolve; });
+    let snapshotCaptured!: () => void;
+    const refreshCaptured = new Promise<void>((resolve) => { snapshotCaptured = resolve; });
+    await page.route(`**/api/chapters/${chapterId}/desk`, async (route) => {
+      // Capture the server snapshot before the author edits, then deliver it late.
+      const response = await route.fetch();
+      snapshotCaptured();
+      await refreshReleased;
+      await route.fulfill({ response });
+    }, { times: 1 });
     await page.locator('[data-action="generate-plan"]').click();
-    await expect.poll(() => page.locator("[data-option-id]").count(), { timeout: 10_000 }).toBeGreaterThan(0);
-    await expect.poll(() => page.locator("[data-option-id]").count()).toBeGreaterThan(0);
-    await page.locator("[data-option-id]").first().click();
+    await refreshCaptured;
+    await firstOption.click();
     await page.locator("[data-beat-field=instruction]").first().fill("Author hand edit survives commit.");
+    releaseRefresh();
+    await expect(firstOption).not.toHaveAttribute("data-option-id", originalOptionId!);
+    await expect(page.locator("[data-beat-field=instruction]").first()).toHaveValue("Author hand edit survives commit.");
+    const committed = page.waitForResponse((response) => response.url().endsWith("/plan/commit") && response.request().method() === "POST");
     await page.locator('[data-action="commit-plan"]').last().click();
-    await expect.poll(() => commits.length).toBeGreaterThan(0);
+    expect((await committed).ok()).toBeTruthy();
     const persistedResponse = await page.request.get(`/api/chapters/${chapterId}`);
     expect(persistedResponse.ok()).toBeTruthy();
     const persistedJson = await persistedResponse.json() as {
@@ -75,8 +92,8 @@ test.describe("studio browser regressions", () => {
     expect(persistedChapter?.active_plan_revision_id).toEqual(expect.any(String));
     const persistedPlan = persistedChapter?.working_plan_json;
     expect(persistedPlan).toMatchObject({
-      sourceOptionId: expect.any(String),
-      source_option_id: expect.any(String),
+      sourceOptionId: originalOptionId,
+      source_option_id: originalOptionId,
       title: expect.any(String),
       summary: expect.any(String),
       cliffhanger_hook: expect.any(String),
@@ -92,15 +109,15 @@ test.describe("studio browser regressions", () => {
     expect((activeRevision?.payload?.beats as Array<Record<string, unknown>>)[0]).toMatchObject({ instruction: "Author hand edit survives commit." });
     const savedPlan = plans.at(-1)!;
     expect(savedPlan).toMatchObject({
-      sourceOptionId: expect.any(String),
-      source_option_id: expect.any(String),
+      sourceOptionId: originalOptionId,
+      source_option_id: originalOptionId,
       title: expect.any(String),
       summary: expect.any(String),
       cliffhanger_hook: expect.any(String),
       active_canon_ids: expect.any(Array),
     });
     expect((savedPlan.beats as Array<Record<string, unknown>>)[0]).toMatchObject({ instruction: "Author hand edit survives commit." });
-    expect(commits.at(-1)).toMatchObject({ optionId: expect.any(String) });
+    expect(commits.at(-1)).toMatchObject({ optionId: originalOptionId });
   });
 
   test("Stop targets the current first and second client run IDs", async ({ page }) => {

@@ -52,6 +52,7 @@ export function ChapterDesk(props: ChapterDeskReactProps): React.ReactElement {
   const [pinnedThreadIds, setPinnedThreadIds] = useState<string[]>([]);
   const [workingPlanFields, setWorkingPlanFields] = useState<Record<string, unknown>>({});
   const [workingPlanSourceOptionId, setWorkingPlanSourceOptionId] = useState("");
+  const hasLocalPlan = useRef(false);
   const skipProseSave = useRef(true);
   const activeRunId = useRef("");
   const [stopping, setStopping] = useState(false);
@@ -71,11 +72,14 @@ export function ChapterDesk(props: ChapterDeskReactProps): React.ReactElement {
         skipProseSave.current = true;
         setProse((data.workingProse as { prose?: string } | undefined)?.prose || "");
         const chapterData = data.chapter as { beats?: Array<{ id?: string; order: number; instruction: string; expected_characters?: string[]; target_words?: number }>; working_plan_json?: Record<string, unknown> & { beats?: Array<{ id?: string; order: number; instruction: string; expected_characters?: string[]; target_words?: number }>; active_plot_thread_ids?: string[] }; active_plot_thread_ids?: string[] } | undefined;
-        const plan = chapterData?.working_plan_json;
-        setWorkingPlanFields(plan ? { ...plan } : {});
-        setWorkingPlanSourceOptionId(String(plan?.sourceOptionId || plan?.source_option_id || ""));
-        setWorkingBeats(plan?.beats || chapterData?.beats || []);
-        setPinnedThreadIds(plan?.active_plot_thread_ids || chapterData?.active_plot_thread_ids || []);
+        // A delayed refresh may predate an edit or even its completed autosave.
+        if (!hasLocalPlan.current) {
+          const plan = chapterData?.working_plan_json;
+          setWorkingPlanFields(plan ? { ...plan } : {});
+          setWorkingPlanSourceOptionId(String(plan?.sourceOptionId || plan?.source_option_id || ""));
+          setWorkingBeats(plan?.beats || chapterData?.beats || []);
+          setPinnedThreadIds(plan?.active_plot_thread_ids || chapterData?.active_plot_thread_ids || []);
+        }
         setError("");
       });
   }, [api, props.chapterId]);
@@ -83,6 +87,7 @@ export function ChapterDesk(props: ChapterDeskReactProps): React.ReactElement {
   useEffect(() => {
     // Do not autosave the previous chapter's buffer while the new snapshot is loading.
     skipProseSave.current = true;
+    hasLocalPlan.current = false;
     void load();
   }, [load]);
 
@@ -236,6 +241,7 @@ export function ChapterDesk(props: ChapterDeskReactProps): React.ReactElement {
     sourceOptionId = workingPlanSourceOptionId,
   ) => {
     if (!props.chapterId) return Promise.resolve();
+    hasLocalPlan.current = true;
     const existing = chapter?.working_plan_json || {};
     const payload: Record<string, unknown> = {
       ...existing,

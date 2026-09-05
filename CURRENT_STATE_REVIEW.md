@@ -10,6 +10,8 @@ The publication pass revalidated V2 on Node.js 24.20.0 after a clean `npm ci`: 1
 
 The repository now includes Windows/Ubuntu GitHub Actions checks, a pinned Node runtime, corrected validation commands, and dated historical status notes in the original specification artifacts. Temporary visual captures, local databases/caches, and the generated V3 handoff archive remain ignored; durable V3 research/proposal documents are explicitly planning material. GitHub Actions supplies the remote validation record after publication; these local results do not establish live-provider or long-manuscript acceptance.
 
+The first GitHub run passed on Ubuntu and exposed a delayed-refresh race on Windows: a plan-generation response could replace a newer hand edit with an older snapshot. Both editor implementations now retain locally edited plans across refreshes. The browser regression explicitly holds a stale response until after an edit, checks the editor buffer, then waits for the commit response and verifies both the saved plan and authoritative revision. This regression failed before the fix and passed afterward.
+
 ## Stabilization update — 2026-09-05
 
 The findings below record the original, pre-fix review. Their line references describe that snapshot. The subsequent repair keeps the existing stack and preserves the in-progress working tree.

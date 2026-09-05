@@ -99,6 +99,7 @@ export function createChapterDesk(container: HTMLElement, options: ChapterDeskOp
   let workingBeats: BeatRow[] = [];
   let workingPlanFields: Record<string, unknown> = {};
   let workingPlanSourceOptionId = "";
+  let hasLocalPlan = false;
   let workingProse = "";
   let actualSummary = "";
   let proseRevision = 0;
@@ -142,23 +143,21 @@ export function createChapterDesk(container: HTMLElement, options: ChapterDeskOp
       working_plan_json?: { beats?: BeatRow[]; active_plot_thread_ids?: string[] };
       active_plot_thread_ids?: string[];
     } | undefined;
-    const working = chapter?.working_plan_json;
-    if (working) {
-      workingPlanFields = { ...(working as Record<string, unknown>) };
-      workingPlanSourceOptionId = String(
-        (working as Record<string, unknown>).sourceOptionId
-          || (working as Record<string, unknown>).source_option_id
-          || "",
-      );
+    // Refresh candidates and evidence without replacing the author's buffer,
+    // even when this snapshot was captured before the latest autosave.
+    if (!hasLocalPlan) {
+      const working = chapter?.working_plan_json;
+      workingPlanFields = { ...(working as Record<string, unknown> | undefined) };
+      workingPlanSourceOptionId = String(workingPlanFields.sourceOptionId || workingPlanFields.source_option_id || "");
+      workingBeats = (working?.beats || chapter?.beats || []).map((beat, index) => ({
+        id: beat.id || `beat-${index + 1}`,
+        order: beat.order || index + 1,
+        instruction: beat.instruction || "",
+        expected_characters: beat.expected_characters || [],
+        target_words: beat.target_words || 500,
+      }));
+      pinnedThreadIds = working?.active_plot_thread_ids || chapter?.active_plot_thread_ids || [];
     }
-    workingBeats = (working?.beats || chapter?.beats || []).map((beat, index) => ({
-      id: beat.id || `beat-${index + 1}`,
-      order: beat.order || index + 1,
-      instruction: beat.instruction || "",
-      expected_characters: beat.expected_characters || [],
-      target_words: beat.target_words || 500,
-    }));
-    pinnedThreadIds = working?.active_plot_thread_ids || chapter?.active_plot_thread_ids || [];
     const loadedProse = (snapshot?.workingProse as { prose?: string } | undefined)?.prose || "";
     if (proseRevision === 0) workingProse = loadedProse;
     const state = snapshot?.state as { plan?: string; draft?: string; settlement?: string } | undefined;
@@ -543,6 +542,7 @@ export function createChapterDesk(container: HTMLElement, options: ChapterDeskOp
       const selectedOption = planOptions()[focused];
       const payload = selectedOption?.payload as (Record<string, unknown> & { beats?: BeatRow[]; active_plot_thread_ids?: string[] }) | undefined;
       if (payload) {
+        hasLocalPlan = true;
         workingPlanFields = { ...payload };
         workingPlanSourceOptionId = selectedOption?.id || optionId;
       }
@@ -707,6 +707,7 @@ export function createChapterDesk(container: HTMLElement, options: ChapterDeskOp
     }
     const pinId = target.getAttribute("data-pin-thread");
     if (pinId) {
+      hasLocalPlan = true;
       if (!pinnedThreadIds.includes(pinId)) pinnedThreadIds = [...pinnedThreadIds, pinId];
       planSaver.schedule(workingPlanPayload());
       void planSaver.flush();
@@ -763,6 +764,7 @@ export function createChapterDesk(container: HTMLElement, options: ChapterDeskOp
     const beatIndex = Number(target.getAttribute("data-beat-index"));
     const field = target.getAttribute("data-beat-field");
     if (Number.isInteger(beatIndex) && field && workingBeats[beatIndex]) {
+      hasLocalPlan = true;
       const value = (target as HTMLInputElement | HTMLTextAreaElement).value;
       if (field === "instruction") workingBeats[beatIndex]!.instruction = value;
       if (field === "expected_characters") workingBeats[beatIndex]!.expected_characters = value.split(",").map((part) => part.trim()).filter(Boolean);
