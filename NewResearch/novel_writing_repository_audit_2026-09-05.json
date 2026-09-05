@@ -1,0 +1,378 @@
+{
+  "title": "LLM novel-writing repository evidence ledger",
+  "as_of": "2026-09-05",
+  "scope": "10 primary repositories plus source-file audit register; not an exhaustive census",
+  "validation": {
+    "method": "Remote source and primary-document inspection",
+    "installed": false,
+    "tests_executed": false,
+    "novels_generated": false,
+    "quality_benchmark_executed": false
+  },
+  "missing_data": {
+    "first_release_dates": "Not verified; creation dates are not substituted.",
+    "contributors": "Not verified; connector contributors endpoint was unavailable.",
+    "open_issues": "GitHub API count includes pull requests.",
+    "activity": "Assessment of observed default-branch code history, not proof of maintainer intent."
+  },
+  "repositories": [
+    {
+      "repository": "Narcooo/inkos",
+      "url": "https://github.com/Narcooo/inkos",
+      "metadata_source": "https://api.github.com/repos/Narcooo/inkos",
+      "created_at_date": "2026-03-12",
+      "first_release_date": null,
+      "pushed_at_date": "2026-08-25",
+      "stars": 9463,
+      "forks": 1765,
+      "contributors": null,
+      "open_issues_including_pull_requests": 232,
+      "primary_language": "TypeScript",
+      "license": "AGPL-3.0",
+      "inspected_commit": "091048383f411eb99948a8764f42b6fd13006f9b",
+      "inspected_commit_date": "2026-08-25",
+      "latest_verified_code_commit_date": "2026-08-17",
+      "activity_assessment": "Active",
+      "notes": "HEAD is documentation; latest verified non-documentation commit is 52075bb97422a07315a27094c666dd87e60506b7.",
+      "source_files": [
+        {
+          "path": "packages/core/src/state/memory-db.ts",
+          "url": "https://github.com/Narcooo/inkos/blob/091048383f411eb99948a8764f42b6fd13006f9b/packages/core/src/state/memory-db.ts",
+          "finding": "Chapter-valid facts, summaries, hooks, SQLite; not a complete character epistemic model.",
+          "verification": "source inspection, not execution"
+        },
+        {
+          "path": "packages/core/src/pipeline/runner.ts",
+          "url": "https://github.com/Narcooo/inkos/blob/091048383f411eb99948a8764f42b6fd13006f9b/packages/core/src/pipeline/runner.ts",
+          "finding": "Connects planning, writing, review, and persistence.",
+          "verification": "source inspection, not execution"
+        },
+        {
+          "path": "packages/core/src/pipeline/chapter-review-cycle.ts",
+          "url": "https://github.com/Narcooo/inkos/blob/091048383f411eb99948a8764f42b6fd13006f9b/packages/core/src/pipeline/chapter-review-cycle.ts",
+          "finding": "LLM audit plus deterministic checks; default one automatic repair; numerical score is an internal judge threshold.",
+          "verification": "source inspection, not execution"
+        },
+        {
+          "path": "packages/core/src/pipeline/chapter-persistence.ts",
+          "url": "https://github.com/Narcooo/inkos/blob/091048383f411eb99948a8764f42b6fd13006f9b/packages/core/src/pipeline/chapter-persistence.ts",
+          "finding": "Distinguishes degraded draft persistence from truth-state persistence.",
+          "verification": "source inspection, not execution"
+        },
+        {
+          "path": "packages/core/src/utils/atomic-file-set.ts",
+          "url": "https://github.com/Narcooo/inkos/blob/091048383f411eb99948a8764f42b6fd13006f9b/packages/core/src/utils/atomic-file-set.ts",
+          "finding": "Staged renames and caught-error rollback; not proof of crash-atomic multi-file/SQLite commit.",
+          "verification": "source inspection, not execution"
+        }
+      ]
+    },
+    {
+      "repository": "voocel/ainovel-cli",
+      "url": "https://github.com/voocel/ainovel-cli",
+      "metadata_source": "https://api.github.com/repos/voocel/ainovel-cli",
+      "created_at_date": "2026-03-07",
+      "first_release_date": null,
+      "pushed_at_date": "2026-09-04",
+      "stars": 1921,
+      "forks": 398,
+      "contributors": null,
+      "open_issues_including_pull_requests": 19,
+      "primary_language": "Go",
+      "license": "Apache-2.0",
+      "inspected_commit": "47df100f25ab7e6460db526cacb38329b6c36549",
+      "inspected_commit_date": "2026-09-04",
+      "latest_verified_code_commit_date": "2026-09-04",
+      "activity_assessment": "Active",
+      "notes": "LICENSE file verified; do not substitute the conflicting MIT README footer.",
+      "source_files": [
+        {
+          "path": "internal/flow/router.go",
+          "url": "https://github.com/voocel/ainovel-cli/blob/47df100f25ab7e6460db526cacb38329b6c36549/internal/flow/router.go",
+          "finding": "Pure deterministic routing including rewrite queues, aggregate invalidation, and external-revision planning feedback.",
+          "verification": "source inspection, not execution"
+        },
+        {
+          "path": "internal/tools/check_consistency.go",
+          "url": "https://github.com/voocel/ainovel-cli/blob/47df100f25ab7e6460db526cacb38329b6c36549/internal/tools/check_consistency.go",
+          "finding": "Evidence-loading tool; no independent contradiction verdict.",
+          "verification": "source inspection, not execution"
+        },
+        {
+          "path": "LICENSE",
+          "url": "https://github.com/voocel/ainovel-cli/blob/47df100f25ab7e6460db526cacb38329b6c36549/LICENSE",
+          "finding": "Apache License 2.0.",
+          "verification": "source inspection, not execution"
+        }
+      ]
+    },
+    {
+      "repository": "NousResearch/autonovel",
+      "url": "https://github.com/NousResearch/autonovel",
+      "metadata_source": "https://api.github.com/repos/NousResearch/autonovel",
+      "created_at_date": "2026-03-14",
+      "first_release_date": null,
+      "pushed_at_date": "2026-03-20",
+      "stars": 1539,
+      "forks": 296,
+      "contributors": null,
+      "open_issues_including_pull_requests": 20,
+      "primary_language": "Python",
+      "license": null,
+      "inspected_commit": "d165f267a0ffd34f3b0a70a8a72ac38cb8e4a542",
+      "inspected_commit_date": "2026-03-20",
+      "latest_verified_code_commit_date": "2026-03-20",
+      "activity_assessment": "Semi-active / recent development not established",
+      "notes": "GitHub metadata does not identify a license; this is not proof that every file lacks a grant.",
+      "source_files": [
+        {
+          "path": "run_pipeline.py",
+          "url": "https://github.com/NousResearch/autonovel/blob/d165f267a0ffd34f3b0a70a8a72ac38cb8e4a542/run_pipeline.py",
+          "finding": "Script orchestration, bounded evaluations and revision rounds; fallback may continue after failed quality attempts.",
+          "verification": "source inspection, not execution"
+        }
+      ]
+    },
+    {
+      "repository": "mrigankad/Novel-OS",
+      "url": "https://github.com/mrigankad/Novel-OS",
+      "metadata_source": "https://api.github.com/repos/mrigankad/Novel-OS",
+      "created_at_date": "2026-03-02",
+      "first_release_date": null,
+      "pushed_at_date": "2026-08-09",
+      "stars": 37,
+      "forks": 14,
+      "contributors": null,
+      "open_issues_including_pull_requests": 1,
+      "primary_language": "Python",
+      "license": "MIT",
+      "inspected_commit": "1bd4b5725a8225462873571eb9f9d26f5496ae83",
+      "inspected_commit_date": "2026-08-09",
+      "latest_verified_code_commit_date": "2026-08-09",
+      "activity_assessment": "Active",
+      "notes": "Default branch inspected: dev.",
+      "source_files": [
+        {
+          "path": "core/continuity_engine.py",
+          "url": "https://github.com/mrigankad/Novel-OS/blob/1bd4b5725a8225462873571eb9f9d26f5496ae83/core/continuity_engine.py",
+          "finding": "Executable heuristic checks; death keywords and string-overlap foreshadow checks do not prove semantic continuity.",
+          "verification": "source inspection, not execution"
+        },
+        {
+          "path": "api/richtext.py",
+          "url": "https://github.com/mrigankad/Novel-OS/blob/1bd4b5725a8225462873571eb9f9d26f5496ae83/api/richtext.py",
+          "finding": "Canonical ProseMirror document with accepted-text Markdown projection; pending suggestions excluded from agent-facing projection.",
+          "verification": "source inspection, not execution"
+        }
+      ]
+    },
+    {
+      "repository": "RhythmicWave/NovelForge",
+      "url": "https://github.com/RhythmicWave/NovelForge",
+      "metadata_source": "https://api.github.com/repos/RhythmicWave/NovelForge",
+      "created_at_date": "2025-08-09",
+      "first_release_date": null,
+      "pushed_at_date": "2026-09-02",
+      "stars": 1164,
+      "forks": 213,
+      "contributors": null,
+      "open_issues_including_pull_requests": 16,
+      "primary_language": "Python",
+      "license": "AGPL-3.0",
+      "inspected_commit": "7c2d84ef80b83938aa07e65dd70582579c0a2596",
+      "inspected_commit_date": "2026-08-28",
+      "latest_verified_code_commit_date": "2026-08-28",
+      "activity_assessment": "Active",
+      "notes": "Repository pushed_at is later than the inspected default-branch HEAD.",
+      "source_files": [
+        {
+          "path": "backend/app/services/kg_provider.py",
+          "url": "https://github.com/RhythmicWave/NovelForge/blob/7c2d84ef80b83938aa07e65dd70582579c0a2596/backend/app/services/kg_provider.py",
+          "finding": "Graph provider abstraction, entity relationships/events, chapter-cutoff interface; full enforcement not audited.",
+          "verification": "source inspection, not execution"
+        }
+      ]
+    },
+    {
+      "repository": "unitagain/WenShape",
+      "url": "https://github.com/unitagain/WenShape",
+      "metadata_source": "https://api.github.com/repos/unitagain/WenShape",
+      "created_at_date": "2025-12-22",
+      "first_release_date": null,
+      "pushed_at_date": "2026-08-04",
+      "stars": 414,
+      "forks": 65,
+      "contributors": null,
+      "open_issues_including_pull_requests": 4,
+      "primary_language": "Python",
+      "license": "PolyForm-Noncommercial-1.0.0",
+      "inspected_commit": "74a93b96ecebfb5f187e322fa00a735259ff213e",
+      "inspected_commit_date": "2026-04-07",
+      "latest_verified_code_commit_date": "2026-04-07",
+      "activity_assessment": "Semi-active on inspected branch",
+      "notes": "Source-available, not unrestricted open source. August push is not evidence of an August default-branch code commit.",
+      "source_files": [
+        {
+          "path": "backend/app/context_engine/select_engine.py",
+          "url": "https://github.com/unitagain/WenShape/blob/74a93b96ecebfb5f187e322fa00a735259ff213e/backend/app/context_engine/select_engine.py",
+          "finding": "Context selection, critical item logic, BM25 fact preparation; full scoring path not inspected.",
+          "verification": "source inspection, not execution"
+        }
+      ]
+    },
+    {
+      "repository": "YILING0013/AI_NovelGenerator",
+      "url": "https://github.com/YILING0013/AI_NovelGenerator",
+      "metadata_source": "https://api.github.com/repos/YILING0013/AI_NovelGenerator",
+      "created_at_date": "2025-01-29",
+      "first_release_date": null,
+      "pushed_at_date": "2026-08-01",
+      "stars": 6018,
+      "forks": 1049,
+      "contributors": null,
+      "open_issues_including_pull_requests": 73,
+      "primary_language": "Python",
+      "license": "AGPL-3.0",
+      "inspected_commit": "f9aefef90b1493c579d7f72547efb4a3d8a0da25",
+      "inspected_commit_date": "2026-06-25",
+      "latest_verified_code_commit_date": "2026-06-25",
+      "activity_assessment": "Active",
+      "notes": "August pushed_at is not the June default-branch code commit date.",
+      "source_files": [
+        {
+          "path": "novel_generator/finalization.py",
+          "url": "https://github.com/YILING0013/AI_NovelGenerator/blob/f9aefef90b1493c579d7f72547efb4a3d8a0da25/novel_generator/finalization.py",
+          "finding": "Two LLM summary/state updates, individual atomic file replacements, embedding update exceptions caught.",
+          "verification": "source inspection, not execution"
+        }
+      ]
+    },
+    {
+      "repository": "MaoXiaoYuZ/Long-Novel-GPT",
+      "url": "https://github.com/MaoXiaoYuZ/Long-Novel-GPT",
+      "metadata_source": "https://api.github.com/repos/MaoXiaoYuZ/Long-Novel-GPT",
+      "created_at_date": "2024-01-11",
+      "first_release_date": null,
+      "pushed_at_date": "2025-11-05",
+      "stars": 1224,
+      "forks": 206,
+      "contributors": null,
+      "open_issues_including_pull_requests": 35,
+      "primary_language": "Python",
+      "license": null,
+      "inspected_commit": null,
+      "inspected_commit_date": null,
+      "latest_verified_code_commit_date": null,
+      "activity_assessment": "Dormant reference",
+      "notes": "Push date only; a latest meaningful code commit and first release were not verified.",
+      "source_files": []
+    },
+    {
+      "repository": "iLearn-Lab/NovelClaw",
+      "url": "https://github.com/iLearn-Lab/NovelClaw",
+      "metadata_source": "https://api.github.com/repos/iLearn-Lab/NovelClaw",
+      "created_at_date": "2026-03-07",
+      "first_release_date": null,
+      "pushed_at_date": "2026-05-31",
+      "stars": 365,
+      "forks": 53,
+      "contributors": null,
+      "open_issues_including_pull_requests": 1,
+      "primary_language": "Python",
+      "license": "MIT",
+      "inspected_commit": "226d50d3ec284c9cc037c47eb14af39505f9ed74",
+      "inspected_commit_date": "2026-05-31",
+      "latest_verified_code_commit_date": null,
+      "activity_assessment": "Semi-active / latest code date unresolved",
+      "notes": "HEAD updates issue templates; do not call it the latest meaningful code change.",
+      "source_files": [
+        {
+          "path": "apps/novelclaw/rag/memory_system.py",
+          "url": "https://github.com/iLearn-Lab/NovelClaw/blob/226d50d3ec284c9cc037c47eb14af39505f9ed74/apps/novelclaw/rag/memory_system.py",
+          "finding": "Sixteen memory banks, JSON index, optional vector memory; corrupt index loads as empty in inspected path.",
+          "verification": "source inspection, not execution"
+        }
+      ]
+    },
+    {
+      "repository": "THU-KEG/StoryWriter",
+      "url": "https://github.com/THU-KEG/StoryWriter",
+      "metadata_source": "https://api.github.com/repos/THU-KEG/StoryWriter",
+      "created_at_date": "2025-06-18",
+      "first_release_date": null,
+      "pushed_at_date": "2025-06-18",
+      "stars": 47,
+      "forks": 7,
+      "contributors": null,
+      "open_issues_including_pull_requests": 1,
+      "primary_language": "Python",
+      "license": null,
+      "inspected_commit": null,
+      "inspected_commit_date": null,
+      "latest_verified_code_commit_date": null,
+      "activity_assessment": "Dormant research reference",
+      "notes": "Code inspected by default-branch file URL; no repository commit pin or license verified. Do not use file blob SHA as a commit SHA.",
+      "source_files": [
+        {
+          "path": "agent_try.py",
+          "url": "https://github.com/THU-KEG/StoryWriter/blob/main/agent_try.py",
+          "finding": "AutoGen roles and LLM history condensation; hard-coded gateway/credential-shaped string present, not reproduced here.",
+          "verification": "source inspection, not execution"
+        }
+      ]
+    }
+  ],
+  "cost_model": {
+    "kind": "Illustrative accounting assumptions, not measured repository bills",
+    "currency": "USD",
+    "pricing_source": "https://platform.claude.com/docs/en/about-claude/pricing",
+    "reference_model": "Claude Sonnet 5",
+    "input_USD_per_million": 2,
+    "output_USD_per_million": 10,
+    "assumed_tokens_per_English_word": 1.8,
+    "exclusions": [
+      "up-front planning",
+      "whole-book final reviews",
+      "additional reasoning tokens",
+      "retries",
+      "tax",
+      "human editing",
+      "hosting"
+    ],
+    "scenarios": [
+      {
+        "name": "rolling_single_writer",
+        "calls_per_1000_final_words": 1,
+        "input_tokens_per_1000_final_words": 8000,
+        "output_tokens_per_1000_final_words": 1800,
+        "cost_USD_by_final_words": {
+          "50000": 1.7,
+          "100000": 3.4,
+          "150000": 5.1
+        }
+      },
+      {
+        "name": "stateful_five_call_pipeline",
+        "calls_per_1000_final_words": 5,
+        "input_tokens_per_1000_final_words": 35000,
+        "output_tokens_per_1000_final_words": 5000,
+        "cost_USD_by_final_words": {
+          "50000": 6.0,
+          "100000": 12.0,
+          "150000": 18.0
+        }
+      },
+      {
+        "name": "heavy_ten_call_pipeline",
+        "calls_per_1000_final_words": 10,
+        "input_tokens_per_1000_final_words": 150000,
+        "output_tokens_per_1000_final_words": 12000,
+        "cost_USD_by_final_words": {
+          "50000": 21.0,
+          "100000": 42.0,
+          "150000": 63.0
+        }
+      }
+    ]
+  }
+}

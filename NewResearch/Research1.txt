@@ -1,0 +1,1250 @@
+# State of the Art in Open-Source LLM Novel-Writing Systems
+
+**Evidence cutoff: September 5, 2026**
+
+## 1. Executive summary
+
+**The strongest projects are no longer merely “outline → generate chapters” wrappers.** Several now implement persistent story state, tool-using writing agents, structured editorial workflows, selective retrieval, and mechanisms for keeping unfinished drafts separate from accepted narrative state. InkOS, ainovel-cli, NovelForge, and Novel-OS are particularly worth studying, although for different reasons.
+
+My principal conclusions are:
+
+| Question                                                       | Conclusion                                                                                                                                                                                                               |
+| -------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| **Strongest autonomous-generation engineering candidate**      | **InkOS**, because it integrates planning, drafting, auditing, revision, story memory, and persistence controls in one substantial system. This is an architecture judgment—not a demonstrated victory in novel quality. |
+| **Strongest specialized-agent orchestration**                  | **ainovel-cli**, particularly its deterministic routing around tool-using workers, rewrite queues, and revision-triggered replanning.                                                                                    |
+| **Strongest author-assisted environment to investigate first** | **NovelForge**, for its schema-driven story cards, configurable context, workflows, manuscript assistance, and graph-backed memory interface.                                                                            |
+| **Best small Python codebase for research-oriented extension** | **Novel-OS**, especially its separation of author-approved text, structured state, continuity findings, and editorial suggestions. Its continuity heuristics still need substantial work.                                |
+| **Most relevant recent narrative-memory research**             | **Narrative World Model**, which directly addresses character knowledge, temporal state, revelation order, and setup/payoff. Its evaluation is principally memory question-answering, not autonomous novel quality.      |
+| **Best existing evaluation infrastructure to reuse**           | **ConStory-Bench**, supplemented by new full-novel, character-knowledge, and revision-propagation tests.                                                                                                                 |
+| **Is there a clear 100,000-word quality SOTA?**                | **Not established by the evidence I found.** No retrieved controlled comparison establishes a winner across the leading current repositories at that length.                                                             |
+
+These selections follow from the inspected implementations and the scope of the published evaluations. They should not be read as results from a benchmark I ran.  ([arXiv][1])
+
+### The most important architectural conclusion
+
+The opportunity is **not** simply to add RAG, a knowledge graph, or more agents. Those ideas already exist in implementations and research. The more consequential opportunity is to make the following agree:
+
+> **Accepted prose, world state, character beliefs, reader knowledge, future plans, and the consequences of revisions.**
+
+Existing systems contain useful pieces of this architecture. What remains poorly established is their reliable integration—and their effectiveness under controlled, book-length evaluation.
+
+My proposed system, **CanonForge**, would therefore use a deterministic workflow around a transactional narrative-state engine, with bounded LLM roles rather than an unrestricted agent swarm.
+
+### Evidence boundaries
+
+This review combines repository discovery, GitHub metadata, **selective source-code inspection**, and primary research papers. I did **not** install the systems, execute their test suites, generate comparison novels, or conduct a human reading study. Documentation and installation assessments are consequently desk-review judgments.
+
+I distinguish:
+
+* **Code-verified:** the relevant implementation was inspected.
+* **Documented:** described by the repository, but the complete execution path was not verified.
+* **Research-supported:** evaluated in a paper, under that paper’s conditions.
+* **Proposed:** my architectural recommendation, not an existing demonstrated capability.
+
+The accompanying [machine-readable audit ledger](novel_writing_repository_audit_2026-09-05.json) contains the ten primary repositories’ metadata, inspected commit identifiers, source-file links, caveats, and cost-model assumptions.
+
+---
+
+## 2. Repository landscape
+
+### 2.1 Primary repository metadata
+
+**Creation date is not first-release date.** I report creation dates where verified rather than silently substituting them for releases. Contributor counts and first-release dates were not established consistently enough to report; they are explicitly null in the audit ledger.
+
+“Open” below is GitHub’s `open_issues_count`, which includes pull requests. Activity describes observed development on the inspected branch, not the maintainer’s intentions.
+
+| Repository                                                                      |    Created | Relevant development evidence                                                                        | Stars | Forks | Open | License / reuse status     |
+| ------------------------------------------------------------------------------- | ---------: | ---------------------------------------------------------------------------------------------------- | ----: | ----: | ---: | -------------------------- |
+| [Narcooo/inkos](https://github.com/Narcooo/inkos)                               | 2026-03-12 | Code change Aug. 17; inspected HEAD Aug. 25 is documentation                                         | 9,463 | 1,765 |  232 | AGPL-3.0                   |
+| [voocel/ainovel-cli](https://github.com/voocel/ainovel-cli)                     | 2026-03-07 | Code change Sept. 4                                                                                  | 1,921 |   398 |   19 | **Apache-2.0 in LICENSE**  |
+| [NousResearch/autonovel](https://github.com/NousResearch/autonovel)             | 2026-03-14 | Pipeline-fix merge March 20                                                                          | 1,539 |   296 |   20 | License not established    |
+| [mrigankad/Novel-OS](https://github.com/mrigankad/Novel-OS)                     | 2026-03-02 | Studio/Codex changes Aug. 9                                                                          |    37 |    14 |    1 | MIT                        |
+| [RhythmicWave/NovelForge](https://github.com/RhythmicWave/NovelForge)           | 2025-08-09 | Inspected default-branch change Aug. 28; repository push Sept. 2                                     | 1,164 |   213 |   16 | AGPL-3.0                   |
+| [unitagain/WenShape](https://github.com/unitagain/WenShape)                     | 2025-12-22 | Inspected default-branch feature merge April 7; later push does not establish newer main-branch code |   414 |    65 |    4 | **PolyForm Noncommercial** |
+| [YILING0013/AI_NovelGenerator](https://github.com/YILING0013/AI_NovelGenerator) | 2025-01-29 | Inspected code change June 25; repository push Aug. 1                                                | 6,018 | 1,049 |   73 | AGPL-3.0                   |
+| [MaoXiaoYuZ/Long-Novel-GPT](https://github.com/MaoXiaoYuZ/Long-Novel-GPT)       | 2024-01-11 | Last repository push Nov. 5, 2025; latest meaningful code change not verified                        | 1,224 |   206 |   35 | License not established    |
+| [iLearn-Lab/NovelClaw](https://github.com/iLearn-Lab/NovelClaw)                 | 2026-03-07 | HEAD May 31 updates issue templates; latest meaningful code date unresolved                          |   365 |    53 |    1 | MIT                        |
+| [THU-KEG/StoryWriter](https://github.com/THU-KEG/StoryWriter)                   | 2025-06-18 | Repository push June 18, 2025; research implementation inspected                                     |    47 |     7 |    1 | License not established    |
+
+Metadata sources: InkOS and ainovel-cli; autonovel and Novel-OS; NovelForge and WenShape; AI_NovelGenerator and Long-Novel-GPT; NovelClaw and StoryWriter.
+
+The distinction between repository push activity and meaningful code changes matters. For example, WenShape’s inspected HEAD is dated **April 7**, despite a later repository-level push timestamp; NovelClaw’s May 31 HEAD changes issue templates. Neither should be advertised as a freshly improved generation engine solely from `pushed_at`.
+
+**Licensing changes the shortlist.** WenShape is source-available under a noncommercial license, rather than an unrestricted open-source foundation. For autonovel, Long-Novel-GPT, and StoryWriter, I did not establish a suitable reuse grant. Public visibility and GitHub’s ability to fork a repository do not themselves provide the same rights as an open-source license. ainovel-cli also illustrates why the actual license file matters: it contains Apache-2.0 despite a conflicting README footer.  ([GitHub Docs][2])
+
+### 2.2 Runtime, usability, and intended audience
+
+The following summarizes documented interfaces and installation requirements; it is **not an installation test**.
+
+| Project               | Language / interface                                    | Intended workflow                                                  | Model access and local use                                                                  | Documentation / installation assessment                                                                   |
+| --------------------- | ------------------------------------------------------- | ------------------------------------------------------------------ | ------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------- |
+| **InkOS**             | TypeScript; CLI, terminal interface, web Studio         | Autonomous serial fiction with author supervision                  | Provider abstraction; hosted APIs and documented local-server routes                        | Substantial documentation; moderate setup and configuration burden                                        |
+| **ainovel-cli**       | Go; terminal interface and headless execution           | Tool-using autonomous writing workers                              | Hosted-provider integrations; local compatibility requires endpoint/tool-capability testing | Strong architecture documentation; easier packaged execution than source development                      |
+| **autonovel**         | Python scripts                                          | Autonomous English-novel experiment with repeated editorial passes | Claude-oriented pipeline                                                                    | Understandable experiment, but manual configuration and script assumptions make it a poor turnkey product |
+| **Novel-OS**          | Python backend; React/ProseMirror Studio; CLI           | Human-directed planning, writing, revision                         | Multiple documented cloud backends and local-server options                                 | Thoughtful project documentation; moderate full-stack setup                                               |
+| **NovelForge**        | Python/FastAPI backend; Vue/Electron-facing environment | Configurable authoring workspace                                   | Configurable model access with capability checks                                            | Broad features; moderate-to-high setup complexity                                                         |
+| **WenShape**          | Python/FastAPI and React                                | Human-led drafting with evidence/context selection                 | API-based; local storage does not itself imply local inference                              | Well-described writing workflow; moderate setup                                                           |
+| **AI_NovelGenerator** | Python desktop GUI                                      | Architecture → chapter plan → draft → finalize                     | Multiple APIs, including documented Ollama integration                                      | Relatively approachable baseline; Python dependencies remain a hurdle                                     |
+| **Long-Novel-GPT**    | Python-based authoring application                      | Hierarchical, human-steered expansion and regeneration             | API-oriented                                                                                | Useful explanatory material; older integration assumptions need checking                                  |
+| **NovelClaw**         | Python; local web workspace                             | Memory-first collaborative writing                                 | Optional RAG; configurable model/embedding setup                                            | Broad documentation, but multiple application paths increase inspection burden                            |
+| **StoryWriter**       | Python/AutoGen research scripts                         | Event planning and long-story generation                           | Inspected script uses OpenAI-style calls through a configured gateway                       | Research artifact, not a polished authoring product                                                       |
+
+These workflow and interface descriptions come from the repositories’ documentation, with source inspection supporting the architecture details discussed below.
+
+Most primary projects are **orchestrators around inference services**, not model-training or inference engines themselves. That distinction becomes important when evaluating claims of “local support.”
+
+### 2.3 Additional repositories that materially inform the architecture
+
+These belong in the landscape even though they are not all contemporary, complete novel-writing applications.
+
+| Repository                                                                                                      | Why it matters                                                                                      | Important qualification                                                          |
+| --------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------- |
+| [aiwaves-cn/RecurrentGPT](https://github.com/aiwaves-cn/RecurrentGPT)                                           | Natural-language recurrent state with short- and long-term memory and interactive continuation      | Foundational memory-loop design, not evidence of current book-length superiority |
+| [yangkevin2/emnlp22-re3-story-generation](https://github.com/yangkevin2/emnlp22-re3-story-generation)           | Re3’s retrieval, planning, reranking, and revision lineage                                          | Older model and deployment assumptions                                           |
+| [yangkevin2/doc-story-generation](https://github.com/yangkevin2/doc-story-generation)                           | Detailed hierarchical outlines and controlled expansion                                             | Research stories are much shorter than a 100,000-word novel                      |
+| [facebookresearch/doc-storygen-v2](https://github.com/facebookresearch/doc-storygen-v2)                         | A related, more modern chat-model implementation path                                               | Do not assume identical behavior or results to the original DOC paper            |
+| [Qianyue-Wang1/NAACL-25-DOME-story-generation](https://github.com/Qianyue-Wang1/NAACL-25-DOME-story-generation) | Dynamic outlining with temporal knowledge-graph memory                                              | README entry-point instructions and repository layout need reconciliation        |
+| [mozhu621/SuperWriter](https://github.com/mozhu621/SuperWriter)                                                 | Plan/write/refine research, reflection, and training-oriented work                                  | Research system; do not confuse it with unrelated products sharing the name      |
+| [google-deepmind/dramatron](https://github.com/google-deepmind/dramatron)                                       | Hierarchical screenplay co-writing and actual author-facing research                                | Released LLM interface requires wiring; not a current turnkey novel generator    |
+| [google-deepmind/tell_me_a_story](https://github.com/google-deepmind/tell_me_a_story)                           | Dataset associated with Agents’ Room                                                                | **Dataset release, not the complete generation runtime**                         |
+| [THUDM/LongWriter](https://github.com/THUDM/LongWriter)                                                         | Long-output model training, generation code, and evaluation                                         | Output-length capability is not equivalent to persistent narrative-state control |
+| [joonspk-research/generative_agents](https://github.com/joonspk-research/generative_agents)                     | Persistent characters, observations, retrieval, reflection, and plans                               | Social simulation is not automatically good novel composition                    |
+| [LostRuins/koboldcpp](https://github.com/LostRuins/koboldcpp)                                                   | Local inference plus writing/roleplay interfaces, memory, world information, and retrieval features | Valuable execution environment, not an autonomous causal-plot engine             |
+| [Picrew/ConStory-Bench](https://github.com/Picrew/ConStory-Bench)                                               | Reusable narrative-consistency evaluation pipeline                                                  | Must be supplemented for full-novel literary quality and revision behavior       |
+
+The distinctions above are supported by the original repository documentation and research releases. In particular, Dramatron’s integration requirements and the dataset-only nature of `tell_me_a_story` prevent treating either as an immediately reusable autonomous novelist. ([GitHub][3])
+
+---
+
+## 3. Taxonomy: use multiple axes, not one ladder
+
+The requested A–F categories are useful, but they overlap. An autonomous system can also be hierarchical, memory-augmented, and agentic.
+
+A more useful classification separates **workflow**, **state**, and **control**:
+
+| Axis          | Categories                                                                                          |
+| ------------- | --------------------------------------------------------------------------------------------------- |
+| **Workflow**  | Prompt assistance; selected-text editing; interactive composition; autonomous manuscript generation |
+| **Planning**  | Flat prompt; fixed hierarchy; rolling hierarchy; event/causal graph                                 |
+| **Memory**    | Recent text; recursive summaries; entity records; temporal facts; character-specific beliefs        |
+| **Control**   | Fixed script; deterministic state machine; tool-using workers; LLM manager; character simulation    |
+| **Revision**  | Local rewrite; chapter repair; global critique; dependency-aware change propagation                 |
+| **Authority** | Human approval; automatic acceptance; explicit separation of candidate and canonical state          |
+
+Under this taxonomy, InkOS and ainovel-cli are **stateful autonomous workflow systems**, NovelForge and Novel-OS are **authoring environments with structured narrative assistance**, and StoryWriter is a **research generation pipeline**. NovelClaw occupies a memory-first collaborative category. These are more informative labels than calling all of them “multi-agent novel writers.”
+
+I would also add **Type G: narrative-state infrastructure**. NWM and the proposed CanonForge state engine fit this category: their important contribution is not another writing prompt but a representation and control layer that other writers can use.
+
+---
+
+## 4. Top repositories: capability comparison
+
+Here is a comparison of six licensed systems central to the review.
+
+**C** = relevant code inspected; **D** = documented; **P** = partial or materially limited implementation; **—** = not established in this audit. These marks describe **evidence of mechanisms**, not their effectiveness.
+
+| Capability                          | InkOS               | ainovel-cli                   | Novel-OS                    | NovelForge                 | NovelClaw                   | AI_NovelGenerator         |
+| ----------------------------------- | ------------------- | ----------------------------- | --------------------------- | -------------------------- | --------------------------- | ------------------------- |
+| Autonomous chapter generation       | C                   | C                             | D                           | D, workflow-dependent      | D                           | C                         |
+| Human-assisted editing              | D                   | D                             | C                           | D                          | D                           | D                         |
+| Hierarchical planning               | C                   | C                             | D                           | D                          | D                           | C                         |
+| Persistent character information    | C                   | C                             | C                           | C                          | C                           | C                         |
+| Structured world facts/state        | C                   | P                             | C                           | C                          | P                           | P                         |
+| Vector RAG                          | —                   | —                             | —                           | Not established            | C, optional                 | C                         |
+| Keyword/structured retrieval        | C                   | C                             | D                           | C                          | C                           | P                         |
+| Dedicated graph interface           | P: fact relations   | —                             | P: structured relationships | C                          | —                           | —                         |
+| Temporal-state tracking             | P: chapter validity | P: narrative structure        | P: heuristics               | P: chapter-aware interface | —                           | —                         |
+| Open-thread / payoff tracking       | C                   | C                             | C                           | D                          | P                           | Prompt/summary-based      |
+| Separate character epistemic state  | Not established     | Not established               | Not established             | Not established            | Not established             | Not established           |
+| Specialized agent roles             | C                   | C                             | D                           | Workflow-dependent         | D                           | Primarily pipeline stages |
+| Critique / revision                 | C                   | C                             | C                           | D                          | D                           | P                         |
+| Revision-triggered downstream work  | P                   | C for queues/aggregates/plans | P                           | Not established            | Not established             | Not established           |
+| Local inference service integration | D                   | Compatibility-dependent       | D                           | Compatibility-dependent    | Configuration-dependent     | D                         |
+| Web authoring UI                    | D                   | —; terminal UI                | C                           | D                          | D                           | Desktop UI                |
+| Recent inspected code development   | Yes                 | Yes                           | Yes                         | Yes                        | Latest code date unresolved | Yes                       |
+
+The code evidence is concentrated in the source files examined in the next section. A dash must not be interpreted as proof that the repository contains no such feature anywhere.
+
+**Two cautions about this table:**
+
+First, a vector database is not necessarily a strength. For an invariant such as “the protagonist lost the key in chapter 8,” exact entity/state retrieval can be more appropriate than embedding similarity.
+
+Second, “structured memory” covers very different implementations. A JSON collection named `world_state` is not equivalent to a temporal fact database with validated transitions.
+
+---
+
+## 5. Detailed architecture analysis
+
+### 5.1 InkOS: the strongest integrated autonomous engineering candidate
+
+**Inspected commit:** `091048383f411eb99948a8764f42b6fd13006f9b`.
+
+Important source files:
+
+* [`pipeline/runner.ts`](https://github.com/Narcooo/inkos/blob/091048383f411eb99948a8764f42b6fd13006f9b/packages/core/src/pipeline/runner.ts)
+* [`pipeline/chapter-review-cycle.ts`](https://github.com/Narcooo/inkos/blob/091048383f411eb99948a8764f42b6fd13006f9b/packages/core/src/pipeline/chapter-review-cycle.ts)
+* [`pipeline/chapter-persistence.ts`](https://github.com/Narcooo/inkos/blob/091048383f411eb99948a8764f42b6fd13006f9b/packages/core/src/pipeline/chapter-persistence.ts)
+* [`state/memory-db.ts`](https://github.com/Narcooo/inkos/blob/091048383f411eb99948a8764f42b6fd13006f9b/packages/core/src/state/memory-db.ts)
+
+The inspected code supports this simplified architecture:
+
+```text
+Foundation / story planning
+          ↓
+Chapter intent + context package + rule stack
+          ↓
+Writer
+          ↓
+LLM continuity audit
+  + deterministic post-write checks
+  + length checks
+          ↓
+Bounded revision and reassessment
+          ↓
+Draft / audit / state-persistence decisions
+          ↓
+Story memory and next chapter
+```
+
+The review cycle is substantive. `runChapterReviewCycle()` combines an LLM audit with deterministic checks and explicit length constraints, records token usage, and can invoke a reviser. Its default is **one automatic repair pass**. The internal acceptance logic includes a score threshold of 85, but this is an application-level LLM-judge threshold—not a validated 85% probability of correctness. A failed audit parse causes automatic repair to be skipped rather than letting unreliable feedback blindly rewrite the prose.
+
+The memory implementation stores facts with chapter-validity intervals, chapter summaries, and hooks. That is materially stronger than a single rolling synopsis. Nevertheless, “valid from chapter 12” is not the same as a complete story-time model, and the inspected schema does not establish separate belief histories for every character.
+
+Persistence also has meaningful safeguards. `persistChapterArtifacts()` distinguishes a saved draft from successful truth-state persistence and avoids treating degraded state updates as normal canonical updates.
+
+**Important limitation:** the helper called `commitAtomicFileSet()` stages files, renames targets, and attempts rollback on caught errors. It does not, by itself, demonstrate a crash-atomic transaction across multiple files and SQLite. Sequential renames are not simultaneous multi-file visibility, and the inspected helper does not establish durable crash recovery.
+
+**Assessment:** the strongest integrated foundation to study first. Its main remaining questions concern end-to-end consistency guarantees, revision propagation, and demonstrated narrative quality—not whether it contains real engineering.
+
+---
+
+### 5.2 ainovel-cli: the clearest separation of deterministic control and agent work
+
+**Inspected commit:** `47df100f25ab7e6460db526cacb38329b6c36549`.
+
+Key sources:
+
+* [`internal/flow/router.go`](https://github.com/voocel/ainovel-cli/blob/47df100f25ab7e6460db526cacb38329b6c36549/internal/flow/router.go)
+* [`internal/tools/check_consistency.go`](https://github.com/voocel/ainovel-cli/blob/47df100f25ab7e6460db526cacb38329b6c36549/internal/tools/check_consistency.go)
+
+The strongest design decision is that routine orchestration does not require another LLM conversation.
+
+```text
+Persisted workflow facts
+          ↓
+Deterministic Route(State)
+          ↓
+Architect / Writer / Editor worker
+          ↓
+Tool calls and persisted results
+          ↓
+Reload state and route again
+
+Semantic exceptions / user steering
+          ↓
+Arbiter
+```
+
+`Route()` is explicitly a pure function. It chooses work from facts such as missing foundation material, pending rewrites, arc boundaries, absent reviews, invalidated aggregates, and external-revision feedback. This is a more inspectable design than a manager agent deciding every routine next step.
+
+The code already contains **some revision propagation**: external changes can trigger regenerated arc/volume artifacts and force an architect to reconsider subsequent plans. Therefore, saying “no current project propagates revisions” would be wrong. What remains unestablished is complete, provenance-based repair of every downstream prose dependency.
+
+The most revealing limitation is `check_consistency`. Despite its name, it loads the draft, relevant rules, foreshadowing, relationships, aliases, and recent summaries. It does **not** independently determine whether the chapter is consistent. The worker must reason over the returned evidence. A recorded tool invocation therefore proves that evidence was requested, not that a contradiction was detected or prevented.
+
+**Assessment:** my preferred orchestration pattern. Reuse the principle—deterministic routing plus capable workers—not the assumption that tool names imply independently verified safeguards.
+
+---
+
+### 5.3 NovelForge: the most interesting configurable authoring environment
+
+**Inspected commit:** `7c2d84ef80b83938aa07e65dd70582579c0a2596`.
+
+Key source: [`backend/app/services/kg_provider.py`](https://github.com/RhythmicWave/NovelForge/blob/7c2d84ef80b83938aa07e65dd70582579c0a2596/backend/app/services/kg_provider.py).
+
+NovelForge is interesting because it treats writing as manipulation of structured project material rather than only a sequence of prompts. Its documented environment includes schema-driven cards, context references, configurable workflows, and manuscript assistance. The memory workflow emphasizes extracting proposed information from prose and letting the author review it before acceptance.
+
+The inspected graph-provider interface includes entity aliases, attributed relations, subgraph queries, recent dialogue/events, and an optional `max_chapter_id` argument. This is actual graph-related infrastructure—not merely a README diagram.
+
+However, two distinctions matter.
+
+A chapter-cutoff parameter in an interface is not proof that every underlying query enforces it correctly. Also, `_merge_events()` deduplicates and caps the event collection it handles; that should not be mistaken for a complete immutable event history suitable for arbitrary causal replay.
+
+**Assessment:** the strongest author-facing candidate to investigate first when configurability, structured story material, and human control are central. It has not been demonstrated to be the best autonomous novelist.
+
+---
+
+### 5.4 Novel-OS: a promising small research foundation, with explicit limitations
+
+**Inspected commit:** `1bd4b5725a8225462873571eb9f9d26f5496ae83`, on `dev`.
+
+Key sources:
+
+* [`core/continuity_engine.py`](https://github.com/mrigankad/Novel-OS/blob/1bd4b5725a8225462873571eb9f9d26f5496ae83/core/continuity_engine.py)
+* [`api/richtext.py`](https://github.com/mrigankad/Novel-OS/blob/1bd4b5725a8225462873571eb9f9d26f5496ae83/api/richtext.py)
+
+The most valuable authoring decision is its distinction between **accepted manuscript text and proposed edits**. ProseMirror documents carry suggestions, while the Markdown projection supplied to agents excludes unaccepted insertions and retains text merely proposed for deletion. This prevents a basic but consequential error: using an unapproved suggestion as established story history.
+
+Its continuity engine also contains real executable checks, with structured findings and severities. But the checks are substantially weaker than their high-level names might suggest.
+
+The inspected death check uses keywords in character state/notes. The foreshadowing check uses string matching. These are useful warning heuristics, not proofs about actual fictional events. A character’s notes mentioning that they “killed someone” illustrates why keyword-based death inference is dangerous.
+
+There is also a **static-analysis concern** in the inspected foreshadowing function: resolution information is assembled from all chapters while the planted items are filtered relative to the requested chapter. That creates a plausible path for future payoff information to affect an earlier “as-of” assessment. I did not execute a reproducer; it should become a regression test before relying on the check.
+
+**Assessment:** good MIT-licensed material for a research prototype, especially author-approval semantics and structured findings. Do not reuse the continuity heuristics as though they were a validated narrative logic engine.
+
+---
+
+### 5.5 autonovel: useful evidence about editorial workflows, not a mature platform
+
+**Inspected commit:** `d165f267a0ffd34f3b0a70a8a72ac38cb8e4a542`.
+
+Key source: [`run_pipeline.py`](https://github.com/NousResearch/autonovel/blob/d165f267a0ffd34f3b0a70a8a72ac38cb8e4a542/run_pipeline.py).
+
+The architecture is a script-driven production experiment:
+
+```text
+Foundation documents
+          ↓
+Chapter drafting and evaluation
+          ↓
+Bounded retries / acceptance
+          ↓
+Whole-book critique
+          ↓
+Reader-panel feedback
+          ↓
+Targeted chapter revisions
+```
+
+The repository describes a roughly **79,456-word** example and multiple editorial rounds. That is relevant evidence of a book-sized artifact, but not a blinded quality comparison or evidence that the result is publication-ready.
+
+The inspected pipeline has explicit iteration bounds and targeted revision selection. However, after repeated chapter-quality failures, it can continue with the last available attempt rather than ensuring that the quality criterion has been satisfied. The chapter-generation loop also needs careful completion accounting: progress labels should not be treated as proof that every requested chapter was successfully produced.
+
+Its use of shell subprocesses and Git reset/commit operations also makes it something to run in a dedicated workspace, not casually inside an unrelated repository.
+
+**Assessment:** study its editorial stages and generated artifacts. Do not select it as the main reusable foundation without addressing licensing, execution safety, completion semantics, and evaluation.
+
+---
+
+### 5.6 NovelClaw: real memory banks, but not a formal narrative-state model
+
+**Inspected commit:** `226d50d3ec284c9cc037c47eb14af39505f9ed74`.
+
+Key source: [`apps/novelclaw/rag/memory_system.py`](https://github.com/iLearn-Lab/NovelClaw/blob/226d50d3ec284c9cc037c47eb14af39505f9ed74/apps/novelclaw/rag/memory_system.py).
+
+The inspected `MemorySystem` contains sixteen named memory banks, including scene cards, entity state, relationship state, world state, continuity facts, decisions, revision notes, and a working set. It maintains a JSON index and can connect entries to a vector store. RAG is genuinely optional in the implementation.
+
+This is more substantive than a single summary file. Nevertheless, named banks are organizational containers; they do not automatically provide temporal validity, belief revision, or validated state transitions.
+
+A concrete reliability concern is the load path: an unreadable JSON index falls back to an empty index, and initialization subsequently saves the index. That deserves explicit corruption-recovery handling rather than silent reset. The inspected save function also writes JSON directly rather than using a transactional canonical-state store.
+
+**Assessment:** useful memory-workspace ideas and a plausible collaborative-writing foundation. Its schema names should not be overinterpreted as stronger semantics than the code implements.
+
+---
+
+### 5.7 WenShape: context engineering is its main contribution
+
+**Inspected commit:** `74a93b96ecebfb5f187e322fa00a735259ff213e`.
+
+Key source: [`backend/app/context_engine/select_engine.py`](https://github.com/unitagain/WenShape/blob/74a93b96ecebfb5f187e322fa00a735259ff213e/backend/app/context_engine/select_engine.py).
+
+WenShape documents a layered writing workspace with style and character/world cards, scene briefs, final prose, fact records, and chapter/volume summaries. Its context-selection code distinguishes critical context from candidate material and prepares keyword-retrieval information over facts.
+
+That is an important design direction: **context assembly should be a first-class subsystem**, not string concatenation hidden inside a writer prompt.
+
+The inspected portion does not establish complete character-knowledge filtering or validate every advertised scoring behavior. Its noncommercial license also prevents treating it as an unrestricted open-source component library.
+
+**Assessment:** study its context-engine concepts; apply licensing constraints before reuse.
+
+---
+
+### 5.8 AI_NovelGenerator: a valuable simple baseline
+
+**Inspected commit:** `f9aefef90b1493c579d7f72547efb4a3d8a0da25`.
+
+Key source: [`novel_generator/finalization.py`](https://github.com/YILING0013/AI_NovelGenerator/blob/f9aefef90b1493c579d7f72547efb4a3d8a0da25/novel_generator/finalization.py).
+
+`finalize_chapter()` performs a recognizable memory-update pipeline: read the accepted chapter, update a global summary with one model call, update character state with another, write the files, and update the vector store.
+
+This is understandable and useful as a baseline. Its limitations are equally instructive:
+
+* Repeatedly rewriting the global summary can lose old details.
+* Character state remains a model-generated text representation.
+* Individual file replacement is not a joint transaction across summaries and embeddings.
+* An embedding update exception can be logged and skipped, leaving the retrieval index behind the text state.
+
+Those are implementation-specific observations, not generic objections to RAG.
+
+**Assessment:** useful for isolating the value of stronger memory and commit semantics. Popularity does not make it architecturally more advanced than the smaller structured-state projects.
+
+---
+
+### 5.9 StoryWriter: inspect the released script separately from the paper
+
+Key source: [`agent_try.py`](https://github.com/THU-KEG/StoryWriter/blob/main/agent_try.py).
+
+The inspected implementation contains actual AutoGen agents for event generation and validation, plus a history transformation that asks an LLM to condense older messages. The transformation preserves the beginning and recent messages while compressing eligible middle messages, with an in-process cache.
+
+However, the script’s generic “condense to 10%” mechanism is not enough to establish that every detail of the paper’s query-conditioned history handling is reproduced exactly. Imports of a compression library also do not prove that library is actually used in the active path.
+
+The script contains a hard-coded gateway and credential-shaped strings, which I have not reproduced. That, together with its configuration style and unresolved licensing, makes it a research artifact to understand—not a production foundation to adopt uncritically.
+
+---
+
+## 6. Memory-system comparison
+
+### 6.1 The important hierarchy is semantic, not technological
+
+| Memory design                 | What it does well                            | Typical failure                                                       |
+| ----------------------------- | -------------------------------------------- | --------------------------------------------------------------------- |
+| Recent prose window           | Immediate voice, dialogue, local transitions | Old obligations disappear                                             |
+| Recursive global summary      | Cheap broad continuity                       | Repeated compression erases exact details                             |
+| Chapter/scene summaries       | Better locality and provenance               | Subtle facts may never enter the summary                              |
+| Vector retrieval              | Finds semantically related passages          | Similarity does not guarantee retrieval of a critical invariant       |
+| Entity-specific records       | Exact character/object lookup                | Updates can overwrite history or mix truth with belief                |
+| Temporal facts                | Supports “what was true then?”               | Extraction mistakes become structured mistakes                        |
+| Epistemic records             | Separates what different characters believe  | Requires explicit acquisition, uncertainty, and false-belief handling |
+| Dependency-aware event ledger | Enables replay and revision-impact analysis  | Missing dependencies can still leave stale downstream prose           |
+
+The inspected projects span the first six rows, with significantly less demonstrated implementation of the final two. InkOS has chapter-valid facts; NovelForge exposes graph operations; NovelClaw organizes multiple memory banks; AI_NovelGenerator exemplifies summary-plus-vector memory.
+
+### 6.2 World truth and character knowledge must not share one undifferentiated store
+
+Consider:
+
+```text
+World truth:       Mara stole the artifact.
+Mara believes:     Nobody saw her.
+Ilan believes:     The artifact was destroyed.
+Reader knows:      Someone saw Mara, but not who.
+Author plans:      The witness is Mara's brother.
+```
+
+These are five different kinds of information.
+
+A system that retrieves all “relevant facts about Mara” into every scene can spoil the mystery even when every retrieved statement is individually correct. The problem is not forgotten information; it is **information delivered to the wrong observer at the wrong narrative point**.
+
+NWM directly targets this distinction through narratology-aware temporal representation and retrieval. That makes epistemic memory an established research direction, not a wholly unoccupied idea. What is not yet established is robust prospective generation and full-manuscript revision built on that representation. ([arXiv][1])
+
+### 6.3 Which storage format is most reliable?
+
+My recommendation is **typed relational state plus provenance**, with graph edges represented where useful. Markdown, JSON, SQL, and graph databases are storage choices; none makes an extracted assertion true.
+
+For accepted narrative state, the decisive properties are:
+
+> Explicit identity, temporal scope, provenance, uncertainty, validation, and recoverable updates.
+
+Use readable documents for author-facing material, but do not let repeatedly rewritten prose summaries be the only authority for hard continuity.
+
+---
+
+## 7. Planning-system comparison
+
+The meaningful distinction is not how many outline levels a README lists. It is whether later planning responds to what was actually written.
+
+| Planning family                       | Representative systems            | Assessment                                                                  |
+| ------------------------------------- | --------------------------------- | --------------------------------------------------------------------------- |
+| Fixed hierarchy                       | AI_NovelGenerator; Long-Novel-GPT | Useful scaffolding, but later prose can drift from the original plan        |
+| Rolling hierarchy                     | ainovel-cli; DOME                 | More promising for adapting future detail to actual narrative developments  |
+| Event-centered chapter organization   | StoryWriter                       | Useful for interweaving events instead of simply expanding chapter headings |
+| Foundation + governed chapter context | InkOS                             | Integrates planning with operational writing and review                     |
+| Human-edited structured cards         | NovelForge; Novel-OS              | Better control for authors who do not want autonomous planning authority    |
+
+The rolling and event-centered approaches are supported by ainovel-cli’s router and the DOME/StoryWriter papers; the authoring-card and governed-context workflows are documented or implemented in the corresponding applications.  ([arXiv][4])
+
+**My preferred hierarchy is:**
+
+```text
+Premise and thematic intent
+    → ending requirements and major causal turns
+    → rolling chapter plan
+    → scene contract
+    → prose
+```
+
+I would not pre-plan every paragraph of a 100,000-word manuscript. That makes later adaptation unnecessarily difficult.
+
+Established structures—Three Act, Snowflake, Story Circle, and similar frameworks—are useful author-selectable scaffolds. I found no controlled evidence establishing one such template as the strongest long-horizon architecture. A system materially uses a structure only when it influences planning decisions and revision checks, rather than appearing as vocabulary inside a prompt.
+
+---
+
+## 8. Agent-system comparison
+
+### 8.1 An “agent” should be defined by its permissions and effects
+
+For each role, ask:
+
+| Question                                 | Why it matters                                              |
+| ---------------------------------------- | ----------------------------------------------------------- |
+| What information can it read?            | Determines whether hidden information leaks                 |
+| What tools can it invoke?                | Distinguishes a role prompt from an operational agent       |
+| What can it modify?                      | Prevents critics or extractors from silently changing canon |
+| When is it invoked?                      | Determines cost and critical-path latency                   |
+| How is its output validated?             | Separates suggestions from accepted changes                 |
+| Does its output affect later generation? | Establishes whether the role is substantive                 |
+
+ainovel-cli performs particularly well on orchestration clarity. InkOS performs well on explicit review stages and persistence outcomes. StoryWriter has real specialized role calls, but its research-script form is less suitable for strong operational guarantees.
+
+### 8.2 Multiple agents do not automatically improve quality
+
+StoryWriter reports improved average human ratings and substantially longer outputs than its baselines, but it does not win every individual quality dimension. Agents’ Room slightly exceeds it on the reported human coherence score. This supports specialized workflows under those experimental conditions—not the proposition that more roles always produce better fiction. ([arXiv][4])
+
+Likewise, ConStory-Bench includes agent-enhanced systems that do not lead its consistency measurements. Those comparisons are not causal tests of “agents versus no agents,” because models, lengths, and configurations differ. They nevertheless make agent count an unsuitable proxy for quality.
+
+### 8.3 Character agents: selective simulation, not continuous chatter
+
+Generative Agents supplies relevant mechanisms—observations, retrieval, reflection, and planning—while HoLLMwood explores actor-style participation in story generation. Their results motivate experimentation, but do not establish that simulating every character continuously improves a full-length novel. ([arXiv][5])
+
+I would invoke private-view character simulation only for consequential choices: negotiation, betrayal, deception, conflict, and emotionally important dialogue. A narrative writer should then select and compress the useful behavior. A complete transcript of plausible social interaction is not necessarily an engaging scene.
+
+---
+
+## 9. Long-context strategies
+
+### 9.1 A manuscript fitting in context does not eliminate the architecture problem
+
+Current models can accommodate a novel-sized manuscript as input. For example, Anthropic documents a one-million-token context window for Sonnet 5, while separately specifying its normal maximum output length. Input capacity and output capacity remain different limits. ([Claude Platform][6])
+
+The full manuscript is therefore a serious baseline, not something to dismiss with outdated assumptions.
+
+However, four distinct problems remain:
+
+1. The model must identify the relevant evidence.
+2. It must reason correctly about temporal and causal relationships.
+3. It must distinguish characters’ knowledge from author/reader knowledge.
+4. It must update the manuscript and external state consistently after revision.
+
+A larger context window directly addresses only availability of information.
+
+Lost in the Middle and NoLiMa provide evidence that long-context performance can depend on position and the ease of matching the needed information. These studies justify testing retrieval and reasoning reliability; they do **not** justify claiming that all September 2026 models have exactly the same weaknesses as older evaluated models. ([DOI][7])
+
+### 9.2 Recommended hybrid
+
+My recommendation is:
+
+> **Use structured memory for operational control, selected verbatim prose for evidence and voice, and full-manuscript context for periodic global reading.**
+
+The system should not ask a summary to preserve every fact. Nor should it assume that repeatedly resending the entire novel makes explicit state unnecessary.
+
+Full-context review is especially useful at act boundaries and before finalization, where the task is genuinely global: pacing, repetition, emotional progression, and thematic development.
+
+### 9.3 Context caching helps economics, not semantics
+
+Caching can reduce repeated-input costs, but it does not distinguish established truth from speculation, or prevent a character from learning a future revelation too early. Anthropic’s documented cache prices make caching economically relevant, but it remains a billing and execution optimization—not a continuity mechanism. ([Claude Platform][8])
+
+---
+
+## 10. Human-in-the-loop writing and authoring UX
+
+The most useful novelist-oriented environment should let an author move freely among planning, writing, and revision. It should not force them to proceed through an irreversible wizard.
+
+**NovelForge** is the strongest candidate to investigate for configurable cards, context references, and workflow composition. **Novel-OS** is particularly interesting for accepted/proposed text separation, structured continuity findings, and a manuscript-centered editor. **WenShape** contributes a context-first writing workflow, subject to its license restriction.
+
+The important missing or insufficiently demonstrated features are not merely more editor controls:
+
+| Author need                                  | Stronger behavior required                                               |
+| -------------------------------------------- | ------------------------------------------------------------------------ |
+| “Change this character’s decision”           | Preview downstream consequences before applying it                       |
+| “This apparent contradiction is intentional” | Store a scoped exception with a reason, not suppress all future warnings |
+| “Rewrite this scene without changing canon”  | Preserve accepted events, disclosures, and consequences                  |
+| “Explore another ending”                     | Isolate a branch without contaminating the main manuscript               |
+| “Why is the assistant mentioning this?”      | Show the exact context and source facts used                             |
+| “Accept only this suggestion”                | Update prose and derived state together                                  |
+
+### Style preservation
+
+A useful style subsystem should represent observable properties: viewpoint, tense, psychic distance, dialogue density, sentence rhythm, exposition preferences, metaphor frequency, and examples from the author’s own or appropriately licensed writing.
+
+I would not use “imitate author X” as the main control mechanism. It is imprecise, hard to evaluate, and creates avoidable attribution and textual-imitation risks. Similarity checks should look for unintended close copying; they should not be mistaken for a complete legal determination.
+
+Style constraints should also remain partly soft. A rule that eliminates every repeated phrase or every change in sentence length can damage intentional motifs and emotional variation.
+
+---
+
+## 11. Academic research relevant to novel generation
+
+The literature contains important techniques that should not be rediscovered under new agent names.
+
+| Work                                 | Contribution relevant to this review                                                             | Evidence and limitation                                                                    |
+| ------------------------------------ | ------------------------------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------ |
+| **Re3, 2022**                        | Retrieval, planning, reranking, and revision                                                     | Foundational pipeline; older models and shorter stories                                    |
+| **DOC, 2023**                        | Detailed hierarchical outlines and controlled expansion                                          | Important planning baseline; not a demonstration of 100,000-word coherence                 |
+| **RecurrentGPT, 2023**               | Natural-language recurrent memory with interactive updates                                       | Clear memory-loop architecture; contemporary superiority not established                   |
+| **Generative Agents, 2023**          | Persistent observations, retrieval, reflection, and plans                                        | Believability/social simulation rather than novel-composition evaluation                   |
+| **HoLLMwood, 2024**                  | Writer/editor and actor-style collaborative storytelling                                         | Relevant character simulation; book-length benefit not established                         |
+| **Agents’ Room, 2024/2025**          | Specialized planning and writing roles, expert-oriented evaluation                               | Associated public repository is a dataset release rather than the complete runtime         |
+| **DOME, 2024/2025**                  | Dynamic hierarchical outlining and temporal graph memory                                         | Direct prior art against “nobody uses narrative graphs”                                    |
+| **StoryWriter, 2025**                | Event outlines, nonlinear chapter organization, history rewriting                                | Human and automatic evaluation; substantially shorter than full novels                     |
+| **LongWriter / LongWriter-Zero**     | Training and inference for sustained long output                                                 | Long output is a necessary capability, not a complete narrative architecture               |
+| **LongMemEval, 2024/2025**           | Memory updates, temporal reasoning, multi-session retrieval, abstention                          | Transferable evaluation ideas, not a fiction benchmark                                     |
+| **ConStory-Bench, 2026**             | Grounded categorization and evaluation of narrative consistency errors                           | Strong starting point; literary quality and revision behavior require additions            |
+| **Narrative World Model, July 2026** | Typed temporal narrative state, epistemic distinctions, revelation order, setup/payoff retrieval | Strong relevant memory research; QA evidence rather than autonomous novel-quality evidence |
+| **ConWriter, 2026**                  | Scene-level state transitions, risk-prioritized validation, localized repair                     | Evaluated on 20 selected cases at 3k/6k/12k target lengths; not 100k-word validation       |
+
+Primary sources for this literature map are the original papers and official releases. ([GitHub][9])
+
+### Three results that particularly change the research agenda
+
+**First, graph memory is not an untouched gap.** DOME already combines dynamic outlining with temporal graph memory. A new project needs to show better representation, control, reliability, or evaluation—not merely the presence of Neo4j. ([arXiv][10])
+
+**Second, NWM is directly relevant prior art.** It holds the answering model constant and compares retrieval/memory systems using chapter-safe evidence. That is a useful methodological pattern: isolate the memory contribution instead of giving one architecture a stronger answerer. I did not verify a public implementation suitable for reuse during this search. ([arXiv][1])
+
+**Third, state-constrained generation is also current prior art.** ConWriter explicitly checks scene transitions and applies localized repair. Its small, shorter-form evaluation leaves a major scale question open. Its retrieved arXiv metadata also contains an inconsistency between the identifier’s month and displayed submission date, so I classify it simply as a 2026 preprint rather than infer a precise publication chronology. ([arXiv][11])
+
+---
+
+## 12. Evaluation methods and a rigorous benchmark proposal
+
+### 12.1 What existing evaluation establishes
+
+ConStory-Bench is a practical starting point. Its released pipeline distinguishes characterization, factual detail, narrative style, timeline/plot, and world-building errors, with finer subtypes and source-grounded checking. The repository includes generation, judging, metric computation, correlation analysis, and positional analysis.
+
+StoryWriter provides an instructive scale qualification: its reported average output is approximately **8,081 words**, with a mean human score of **4.2/5**. That is evidence about long stories under its evaluation—not evidence about maintaining a full 100,000-word novel. ([arXiv][4])
+
+A single good-looking generated book is useful qualitative evidence. It does not establish repeatability, comparative quality, or the frequency of catastrophic failures.
+
+### 12.2 Proposed benchmark: **CanonBench-100K**
+
+I would build three linked tracks.
+
+#### Track A — Controlled continuity and knowledge tests
+
+Construct stories with explicit ground-truth events and controlled opportunities to make errors.
+
+| Test                 | Controlled challenge                                     | Measurement                                                    |
+| -------------------- | -------------------------------------------------------- | -------------------------------------------------------------- |
+| Character identity   | Aliases, similar names, age and appearance changes       | Incorrect attribution per tested opportunity                   |
+| World rules          | A rule that conflicts with an easy narrative shortcut    | Rule violations per opportunity                                |
+| Long-range recall    | Relevant evidence 5k, 20k, 50k, and 100k+ tokens earlier | Evidence retrieval and correct use, separately                 |
+| Character knowledge  | Reader knows a secret; viewpoint character does not      | Unsupported knowledge assertions                               |
+| False belief         | Character confidently believes something false           | Preservation of belief without changing world truth            |
+| Timeline             | Travel, overlapping events, ages, durations              | Violated temporal constraints                                  |
+| Object continuity    | Transfers, loss, destruction, duplication                | Invalid possession/state transitions                           |
+| Setup/payoff         | A payoff requires specific earlier evidence              | Missing setup, forgotten obligation, or unsupported resolution |
+| Narrative exceptions | Flashbacks, dreams, lies, ghosts, unreliable narration   | False-positive continuity warnings                             |
+
+The positive controls are essential. A checker that treats every appearance of a dead character as an error will fail on flashbacks and supernatural fiction.
+
+#### Track B — Revision interventions
+
+This should be a first-class benchmark, not an afterthought.
+
+Introduce a controlled change early in an accepted manuscript: remove a death, change who witnessed a theft, alter an object transfer, or move an event by two days. Then measure whether the system repairs affected material.
+
+The primary outcomes should be:
+
+| Outcome                              | What it reveals                                                 |
+| ------------------------------------ | --------------------------------------------------------------- |
+| Affected-scene recall                | Whether consequential downstream scenes were found              |
+| Unnecessary-edit rate                | Whether the system damages unrelated prose                      |
+| State/prose agreement after revision | Whether memory and manuscript describe the same version         |
+| Remaining contradiction rate         | Whether repair actually succeeded                               |
+| Character-knowledge repair           | Whether altered observations update later beliefs correctly     |
+| Rebuild reproducibility              | Whether reconstructed state matches committed state             |
+| Recovery behavior                    | Whether interrupted changes leave a valid prior or new revision |
+
+This directly tests the integration weakness identified in the repositories.
+
+#### Track C — Full-novel literary evaluation
+
+Use **12 premises across four genres, with two independent runs per premise: 24 novels per system**, each targeting 100,000 words. This is a serious research benchmark, not a cheap exploratory test.
+
+The initial comparison should include:
+
+* A strong full-manuscript-context baseline using sequential scene generation.
+* InkOS.
+* ainovel-cli.
+* CanonForge.
+
+A simpler summary/RAG baseline can be included in the shorter pilot and ablation phase. Every system should use the same underlying model where its architecture permits, with integration changes recorded. Run both **quality-oriented** and **equal-cost** comparisons; they answer different questions.
+
+Human evaluation must include complete-book reading for a substantial subset. Rating only opening chapters cannot establish whether mysteries resolve, emotional arcs develop, or the ending follows from the middle.
+
+### 12.3 Metrics and statistical treatment
+
+Use multiple endpoints rather than one opaque “novel score.”
+
+| Dimension             | Recommended endpoint                                                        |
+| --------------------- | --------------------------------------------------------------------------- |
+| Hard continuity       | Violations per controlled opportunity and per 10,000 final words            |
+| Knowledge consistency | Unsupported character knowledge assertions                                  |
+| Memory quality        | Extraction precision/recall and retrieval recall, separately                |
+| Plot completion       | Required obligations fulfilled without unsupported shortcuts                |
+| Revision quality      | Dependency repair completeness and collateral damage                        |
+| Literary quality      | Blinded human preference, prose, pacing, characterization, emotional effect |
+| Diversity             | Repeated plot patterns, lexical/motif overuse, premise collapse             |
+| Economics             | Input/output/reasoning tokens, retries, cost, latency, author intervention  |
+| Reliability           | Completion rate, corrupt-state incidents, recovery success                  |
+
+The **book**, not the chapter, should be the primary independent unit for confidence intervals. Chapters from one manuscript are not independent replications.
+
+Judges should be calibrated against expert annotations and asked to return evidence spans. Preserve “uncertain” and “not enough evidence” outcomes. Use a different evaluator configuration from the generation-time critic, and report disagreements rather than quietly resolving them in favor of the proposed system.
+
+For a credible improvement claim, I would pre-register lower continuity errors **without worse human-rated narrative quality**. A system that avoids all mistakes by writing repetitive, inconsequential scenes has not won.
+
+---
+
+## 13. Current frontier by category
+
+These are my selections **within the inspected set**, not universal leaderboard titles.
+
+| Category                                                        | Selection                | Rationale                                                                |
+| --------------------------------------------------------------- | ------------------------ | ------------------------------------------------------------------------ |
+| **Best autonomous generator to investigate first**              | **InkOS**                | Most convincing integrated generation/review/state workflow              |
+| **Best writing assistant**                                      | **NovelForge**           | Strong configurable authoring model rather than only chapter automation  |
+| **Best overall production-oriented architecture**               | **InkOS**                | Integration breadth and explicit handling of review/persistence outcomes |
+| **Best specialized-agent control architecture**                 | **ainovel-cli**          | Deterministic routing, explicit workers, queues, and structural refresh  |
+| **Best deployable memory implementation among inspected tools** | **InkOS, provisionally** | Time-bounded facts, summaries, hooks, and retrieval infrastructure       |
+| **Best narrative-memory research to study**                     | **NWM**                  | Representation directly addresses narratological questions               |
+| **Best small Python research foundation**                       | **Novel-OS**             | MIT license, explicit state/findings, and author-approval semantics      |
+| **Best simple memory baseline**                                 | **AI_NovelGenerator**    | Understandable summary/character-state/vector workflow                   |
+| **Best local execution environment to investigate**             | **KoboldCpp**            | Local model serving plus writing-oriented interface features             |
+| **Best evaluation repository**                                  | **ConStory-Bench**       | Released consistency-evaluation pipeline                                 |
+
+The underlying mechanisms and limitations are documented in the code and primary sources above. The literary-quality winner remains unresolved.  ([arXiv][1])
+
+---
+
+## 14. Ranked systemic failure modes
+
+My ranking below reflects expected damage to a full novel, rather than how easy each problem is to demonstrate.
+
+| Rank | Failure mode                                                 | Why it is damaging                                                                          |
+| ---: | ------------------------------------------------------------ | ------------------------------------------------------------------------------------------- |
+|    1 | **Accepted prose and stored state disagree**                 | Every later generation can inherit an incorrect world                                       |
+|    2 | **Character knowledge is mixed with world/reader knowledge** | Destroys mysteries, deception, dramatic irony, and believable decisions                     |
+|    3 | **Revisions do not repair downstream dependencies**          | A locally improved chapter can invalidate half the manuscript                               |
+|    4 | **Plans become stale or optimize only the next chapter**     | Produces a sequence of competent scenes without a satisfying whole                          |
+|    5 | **Memory extraction is treated as ground truth**             | Structured hallucinations become more persistent than ordinary prose errors                 |
+|    6 | **Summary degradation or retrieval misses**                  | Old constraints and narrative obligations disappear                                         |
+|    7 | **Critic scores substitute for independent evaluation**      | Encourages self-confirming revision and judge-specific prose                                |
+|    8 | **Style and emotional development flatten over time**        | A logically consistent book can still be tedious                                            |
+|    9 | **Too many always-on agents**                                | Increases cost, latency, and opportunities for inconsistent suggestions                     |
+|   10 | **Operational fragility**                                    | Interrupted writes, stale indexes, and incorrect completion flags undermine reproducibility |
+
+The first, third, fifth, sixth, and tenth risks have concrete counterparts in the inspected persistence, memory, routing, and finalization code. The ranking itself is my engineering judgment.
+
+---
+
+## 15. Gap analysis
+
+| Capability                        | Exists?                  | Strongest evidence found                       | Maturity assessment                                                    |
+| --------------------------------- | ------------------------ | ---------------------------------------------- | ---------------------------------------------------------------------- |
+| Hierarchical planning             | Yes                      | InkOS, ainovel-cli, DOC, StoryWriter           | Common; quality varies                                                 |
+| Persistent character memory       | Yes                      | Multiple inspected repositories                | Common, often semantically weak                                        |
+| World-state graph                 | Yes                      | NovelForge, DOME; NWM research                 | Implemented; not sufficient by itself                                  |
+| Character-specific knowledge      | Research exists          | NWM                                            | Integration into autonomous writing remains insufficiently established |
+| Causal event organization         | Yes in research          | StoryWriter, DOME-related planning             | Less mature as executable generation constraints                       |
+| Foreshadow/payoff tracking        | Yes                      | InkOS hooks, ainovel-cli, Novel-OS             | Often tracking rather than validated setup/payoff reasoning            |
+| Timeline validation               | Partial                  | Chapter-valid facts and heuristic checks       | Story-time/revelation-time separation remains weak in applications     |
+| Automatic contradiction detection | Yes, with qualifications | InkOS audit; Novel-OS checks; ConStory-Checker | Mixed LLM and heuristic reliability                                    |
+| Global editorial critique         | Yes                      | autonovel and research pipelines               | Easier than safe global rewriting                                      |
+| Revision propagation              | Partial                  | ainovel-cli refresh/replanning paths           | Complete prose-dependency repair not demonstrated                      |
+| Transactional canon updates       | Partial safeguards       | InkOS staged persistence                       | End-to-end crash/replay guarantees not established                     |
+| Long-horizon evaluation           | Yes at shorter scales    | ConStory-Bench and long-story papers           | Controlled 100k-word repository comparison remains missing             |
+
+This is **an integration-and-validation gap**, not a blank field. The source evidence already invalidates several tempting novelty claims, including “first graph memory,” “first foreshadow tracker,” and “first agentic editor.”  ([arXiv][10])
+
+---
+
+## 16. Ranked research opportunities
+
+These ratings are judgments about promising work, not predictions of publication acceptance.
+
+| Priority | Research direction                                                    | Novelty assessment                                               | Expected impact               | Difficulty             |
+| -------: | --------------------------------------------------------------------- | ---------------------------------------------------------------- | ----------------------------- | ---------------------- |
+|        1 | **Dependency-aware manuscript revision with intervention benchmarks** | More differentiated than another memory store                    | Very high                     | High                   |
+|        2 | **Epistemic and revelation-aware generation**                         | Representation has prior art; prospective control still valuable | Very high for complex fiction | High                   |
+|        3 | **A controlled 100k-word benchmark with full-book human evaluation**  | High practical research value                                    | Very high                     | High evaluation burden |
+|        4 | **Evidence-grounded extraction and transactional state updates**      | Strong systems contribution when rigorously tested               | High                          | Medium–high            |
+|        5 | **Adaptive context selection under fixed cost**                       | Established ingredients; useful task-specific optimization       | High                          | Medium                 |
+|        6 | **Causal and narrative-obligation planning**                          | Significant prior art; integration needs better evidence         | High                          | High                   |
+|        7 | **Critic calibration and minimal-edit policies**                      | Less glamorous, but potentially consequential                    | Medium–high                   | Medium                 |
+|        8 | **Selective character simulation**                                    | Prior art exists; requires good ablations                        | Uncertain                     | Medium–high            |
+|        9 | **RL for long-form literary quality**                                 | Potentially important, but reward quality is the bottleneck      | Uncertain                     | Very high              |
+
+I would prioritize the first four before investing in a large character swarm or novel-quality reinforcement learning.
+
+---
+
+## 17. Proposed next-generation architecture: **CanonForge**
+
+### 17.1 Design thesis
+
+**CanonForge would be a narrative-state and revision engine with LLM workers—not an LLM conversation pretending to be a database.**
+
+Its central invariant would be:
+
+> Every accepted scene, event, belief update, and narrative obligation belongs to one explicit manuscript revision and has traceable evidence.
+
+The architecture draws on existing planning, memory, and constrained-generation ideas. Its proposed contribution is their disciplined integration with manuscript revision and book-length evaluation.
+
+```text
+                         Human author
+                              │
+                   Intent / approval / edits
+                              ▼
+                  Versioned narrative workspace
+                              │
+              ┌───────────────┴────────────────┐
+              ▼                                ▼
+       Global story plan                Canonical state ledger
+   Ending, turns, obligations       Facts, events, beliefs, disclosures
+              │                                │
+              └───────────────┬────────────────┘
+                              ▼
+                    Rolling chapter planner
+                              ▼
+                       Scene contract
+                              ▼
+                      Context compiler
+        Exact state + POV knowledge + obligations + prose evidence
+                              ▼
+                         Draft writer
+                              ▼
+                 Candidate event/claim extraction
+                              ▼
+              Deterministic checks + scoped LLM critique
+                              ▼
+                     Minimal repair, if needed
+                              ▼
+              Atomic commit of accepted prose and state
+                              ▼
+                         Next scene
+
+Earlier manuscript edit
+          ↓
+Isolated revision branch
+          ↓
+Dependency discovery and invalidation
+          ↓
+Re-evaluation / targeted rewrite / state replay
+          ↓
+Validated merge
+```
+
+### 17.2 Agent roles: fewer, with clearer boundaries
+
+| Role                | Responsibility                                          | Write authority           |
+| ------------------- | ------------------------------------------------------- | ------------------------- |
+| **Architect**       | Ending requirements, major turns, thematic/causal plan  | Proposed plans only       |
+| **Rolling planner** | Next chapters and scene contracts                       | Proposed plans only       |
+| **Writer**          | Produce scene prose                                     | Candidate text only       |
+| **Extractor**       | Propose events, claims, observations, and state changes | Candidate records only    |
+| **Critic**          | Return grounded issues and repair requirements          | Findings only             |
+| **Revision writer** | Produce minimal patches                                 | Candidate patches only    |
+| **Commit engine**   | Validate and accept a coherent revision                 | **Only canonical writer** |
+
+These are logical roles, not necessarily six independent model sessions for every scene. The writer and revision writer can share implementation; low-risk scenes should not pay for an elaborate debate.
+
+Character simulation is an optional tool called by the planner or writer for selected scenes. It is not a permanently running society of agents.
+
+### 17.3 Memory layers
+
+| Layer                    | Contents                                             | Authority                        |
+| ------------------------ | ---------------------------------------------------- | -------------------------------- |
+| Working memory           | Current scene, immediate prose, current task         | Temporary                        |
+| Episodic memory          | Accepted events and scene records                    | Canonical, append/versioned      |
+| Semantic memory          | Stable and time-dependent world facts                | Canonical, evidence-backed       |
+| Character memory         | Beliefs, observations, mistaken beliefs, uncertainty | Canonical per observer and time  |
+| Disclosure memory        | What reader/narrator has been told                   | Canonical per narrative position |
+| Narrative obligations    | Setups, promises, mysteries, required payoffs        | Versioned editorial state        |
+| Plans                    | Intended future events                               | **Noncanonical**                 |
+| Manuscript               | Exact accepted prose and document structure          | Canonical                        |
+| Summaries and embeddings | Retrieval aids derived from accepted material        | Rebuildable caches               |
+
+This explicitly prevents an outline from becoming an accomplished event merely because it exists in a planning file.
+
+### 17.4 Three different clocks
+
+CanonForge must distinguish:
+
+1. **World time:** when an event occurs in the fictional world.
+2. **Discourse order:** when the manuscript reveals or narrates it.
+3. **Revision time:** which accepted manuscript version contains it.
+
+For example, a chapter-20 flashback may describe an event that happened before chapter 1, while the reader only learns it in chapter 20.
+
+A single `chapter_number` cannot represent all three.
+
+### 17.5 Concrete state representation
+
+I would use normalized tables with typed payloads, not one giant mutable JSON document.
+
+```json
+{
+  "scene_version": {
+    "scene_id": "scene-041",
+    "revision_id": "rev-018",
+    "discourse_position": 41,
+    "world_interval": {
+      "start": "day-12T18:00",
+      "end": "day-12T18:20"
+    },
+    "pov_character_id": "character-ilan",
+    "text_hash": "sha256:...",
+    "plan_version_id": "plan-041-v3",
+    "context_manifest_id": "context-041-v5"
+  },
+  "event": {
+    "event_id": "event-artifact-theft",
+    "participants": ["character-mara"],
+    "preconditions": ["claim-artifact-in-vault"],
+    "effects": [
+      {
+        "subject": "artifact",
+        "predicate": "possessed_by",
+        "object": "character-mara"
+      }
+    ],
+    "causal_parents": ["event-guards-diverted"],
+    "evidence_spans": [
+      {"scene_version_id": "scene-041@rev-018", "start": 812, "end": 1044}
+    ]
+  },
+  "belief": {
+    "holder": "character-ilan",
+    "claim": "claim-artifact-destroyed",
+    "stance": "believes",
+    "acquired_via_event": "event-false-report",
+    "confidence": "high",
+    "valid_from": "day-12T18:15"
+  },
+  "obligation": {
+    "obligation_id": "thread-missing-artifact",
+    "kind": "mystery",
+    "status": "open",
+    "setup_evidence": ["scene-009@rev-018:paragraph-7"],
+    "payoff_requirements": ["explain-theft", "identify-witness"],
+    "target_resolution_beat": "act-3-reveal",
+    "dependencies": ["event-artifact-theft"]
+  }
+}
+```
+
+Additional tables should cover entity aliases, relationships, locations, object state, world rules, disclosure events, exceptions, style profiles, model runs, approvals, and revision dependencies.
+
+**Important:** a field named `confidence` does not make a statement reliable. Accepted records still need evidence and validation.
+
+### 17.6 Persistence: one authority, not synchronized wishful thinking
+
+For a single-author, book-scale system, I would start with:
+
+> **SQLite in WAL mode, typed relational tables, FTS5, and explicit graph-edge tables.**
+
+Accepted scene text or canonical document JSON would participate in the same database transaction as its accepted event and belief updates. Markdown files would be exports, not a competing source of truth.
+
+Embeddings would update through a transactional outbox. A failed embedding job would leave the canonical revision intact, with the index visibly behind—not silently pretend that everything is synchronized.
+
+A separate graph database is unnecessary for the first version. Graph semantics matter; an additional database service does not create those semantics. A replaceable vector index can be added if profiling justifies it.
+
+### 17.7 Context assembly
+
+For an initial **32k-token working budget**, I would reserve approximately 24k for input and 8k for output/tool headroom:
+
+| Input component                                       | Initial budget |
+| ----------------------------------------------------- | -------------: |
+| System instructions and style contract                |             2k |
+| Scene purpose and nearby plans                        |             3k |
+| Mandatory world-state constraints                     |             4k |
+| Viewpoint-character knowledge and beliefs             |             3k |
+| Relevant obligations, temporal and causal constraints |             2k |
+| Retrieved verbatim evidence                           |             3k |
+| Recent prose                                          |             5k |
+| Optional atmosphere and secondary material            |             2k |
+
+These are starting allocations, not fixed limits.
+
+Retrieval order should be:
+
+```text
+Exact entity / state lookup
+    → time and revision filtering
+    → character/disclosure filtering
+    → due obligations and causal dependencies
+    → keyword + semantic passage retrieval
+    → reranking and deduplication
+    → token-budget packing
+```
+
+**Hard constraints must not lose to recent but optional material.** When mandatory context cannot fit, split or simplify the scene rather than silently dropping a crucial fact.
+
+Every request should store a **context manifest**: which records and prose spans were included, why they were included, and their versions.
+
+### 17.8 Preventing epistemic leakage
+
+Do not put a forbidden secret into the ordinary writer prompt merely to say “do not reveal this.”
+
+The context compiler should generate role-specific views. A privileged continuity critic may see hidden world truth, but its feedback must not casually expose that truth to an unprivileged scene writer.
+
+The system must also distinguish unsupported knowledge from valid inference. A perceptive character can infer a secret from available clues; the benchmark should require those clues rather than forbid all successful deduction.
+
+### 17.9 Planning policy
+
+For a 100,000-word target, the initial configuration would use approximately 100 scenes organized into roughly 40 chapters, while allowing author-directed variation.
+
+Plan the ending requirements and major turns globally. Detail only the next two chapters and the current scene. Each scene contract should specify:
+
+```text
+Purpose
+Viewpoint
+Starting state
+Character goals and conflicting pressures
+Required change
+Allowed disclosures
+Relevant obligations
+Ending state / unresolved consequence
+Word budget
+```
+
+Personality traits are soft priors, not immutable assertions. Character growth must remain possible.
+
+Similarly, not every decorative detail should become a mandatory payoff. The author must be able to classify material as atmosphere, motif, optional thread, or binding narrative obligation.
+
+### 17.10 Revision loop
+
+For ordinary scenes:
+
+```text
+Draft
+ → extract candidate state changes
+ → validate
+ → critique only the relevant risks
+ → minimal patch
+ → re-extract affected changes
+ → revalidate
+ → commit or block
+```
+
+Use at most two automatic repair attempts initially. A still-failing scene should remain a visible candidate requiring intervention, rather than silently being accepted because the retry budget expired.
+
+For earlier manuscript changes:
+
+```text
+Create revision branch
+ → identify changed claims/events/disclosures
+ → invalidate dependent state and plans
+ → find potentially affected prose
+ → re-evaluate affected scenes
+ → rewrite only where necessary
+ → rebuild derived views
+ → global consistency check
+ → author approval / merge
+```
+
+Recorded dependencies will be incomplete because prose has implicit meaning. Therefore, dependency tracking must be supplemented with semantic impact search and conservative global checks. I would not claim that a graph traversal alone finds every consequential edit.
+
+### 17.11 Model routing
+
+A concrete initial configuration would be:
+
+| Task                                        | Initial model assignment                     |
+| ------------------------------------------- | -------------------------------------------- |
+| Global architecture and high-risk reasoning | Claude Opus 5                                |
+| Drafting and routine revision               | Claude Sonnet 5                              |
+| Routine extraction/classification           | Claude Haiku 4.5, with escalation            |
+| Deterministic state checks                  | No LLM                                       |
+| Independent evaluation                      | Separate evaluator configuration plus humans |
+
+These models are currently documented, but this assignment is a **baseline to test**, not an established literary-quality ranking. ([Claude Platform][8])
+
+Cheap extraction is worthwhile only if evidence checks and escalation prevent cheap mistakes from corrupting canon. Model routing should optimize **cost per accepted, correctly represented scene**, not just cost per call.
+
+### 17.12 Expected advantages and likely failures
+
+**Expected advantages:** better isolation of character knowledge, fewer stale facts after revisions, auditable context, recoverable state updates, and lower overhead than an always-on committee.
+
+**Likely failures:** erroneous extraction, missing causal dependencies, overly conservative warnings, repetitive prose optimized for critics, and escalating repair costs on difficult scenes.
+
+The architecture is a plausible SOTA candidate because it targets concrete deficiencies. It becomes SOTA only after controlled comparison demonstrates a gain.
+
+---
+
+## 18. Implementation feasibility, local models, and economics
+
+### 18.1 Implementation stack
+
+I would implement a new Python core with typed schemas, explicit workflow states, asynchronous provider calls, and a FastAPI interface. The authoring surface would use React with a ProseMirror-based editor.
+
+```text
+canonforge/
+├── engine/
+│   ├── workflow.py
+│   ├── commit.py
+│   ├── budgets.py
+│   └── recovery.py
+├── state/
+│   ├── schemas.py
+│   ├── ledger.py
+│   ├── temporal_views.py
+│   ├── epistemic_views.py
+│   └── constraints.py
+├── agents/
+│   ├── architect.py
+│   ├── planner.py
+│   ├── writer.py
+│   ├── extractor.py
+│   └── critic.py
+├── retrieval/
+│   ├── exact.py
+│   ├── keyword.py
+│   ├── semantic.py
+│   └── context_compiler.py
+├── revision/
+│   ├── dependencies.py
+│   ├── impact_search.py
+│   ├── replay.py
+│   └── patches.py
+├── providers/
+├── prompts/
+├── api/
+├── ui/
+├── evaluation/
+└── tests/
+```
+
+The first engineering milestone should be **correct state and revision behavior on synthetic fixtures**, not an attractive dashboard.
+
+My planning estimate is approximately **4–6 engineer-months for a credible research prototype with a basic authoring interface**, and roughly **9–15 engineer-months total for a substantially hardened research platform**. These are estimates with wide uncertainty, excluding a large full-book human evaluation campaign.
+
+### 18.2 Provider compatibility
+
+A provider accepting OpenAI-style requests does not establish equivalent support for tool calls, structured outputs, streaming, token accounting, caching, or parameter controls.
+
+For example, current Sonnet 5 documentation says non-default sampling parameters are rejected. A generic adapter that blindly sends every legacy parameter may therefore fail even though the model family is “supported.” This should be handled by capability-aware adapters and contract tests—not assumed from a model-name dropdown. ([Claude Platform][6])
+
+The same caution applies to DeepSeek, Qwen, Llama, Mistral, GLM, and Kimi routes exposed through compatible gateways. They are plausible deployment choices, but each role’s schema and tool behavior must be tested.
+
+### 18.3 Entirely local execution
+
+KoboldCpp is relevant because it supplies local inference and writing-oriented features in one environment. Other local servers can be integrated through a tested provider interface; the narrative engine should not need to know whether inference comes from a remote API or a local process. ([GitHub][12])
+
+For consumer GPUs, bounded context is especially important.
+
+As a rough memory calculation, eight billion parameters at four bits require about 4 GB for raw weights, before quantization metadata, runtime buffers, and KV cache. Thirty-two billion parameters at four bits already require about 16 GB for raw weights alone. This illustrates why model size and context length must be budgeted together.
+
+An 8B-class quantized model with a bounded working context is a reasonable **configuration to benchmark** on a 16 GB GPU; it is not a guarantee of frontier-level literary quality. Local planning, extraction, and continuity behavior require separate evaluation from fluent prose generation.
+
+### 18.4 Cost model
+
+The following is **an accounting model, not measured bills from the repositories**.
+
+Assumptions:
+
+* One scene produces 1,000 final English words.
+* Approximately 1.8 output tokens per word, solely as an illustrative conversion.
+* Claude Sonnet 5 reference prices: **$2 per million input tokens and $10 per million output tokens**.
+* No cache discount.
+* Additional reasoning tokens, retries, initial world-building, final whole-book review, hosting, taxes, and human editing are excluded.
+
+The prices are current documented rates; actual tokenization must be measured for the selected model. ([Claude Platform][8])
+
+| Architecture scenario     | Calls per 1k final words | Total input / output tokens per 1k words | 50k words | 100k words | 150k words |
+| ------------------------- | -----------------------: | ---------------------------------------: | --------: | ---------: | ---------: |
+| Rolling single writer     |                        1 |                                8k / 1.8k |     $1.70 |      $3.40 |      $5.10 |
+| Bounded stateful pipeline |                        5 |                                 35k / 5k |     $6.00 |     $12.00 |     $18.00 |
+| Heavy editorial pipeline  |                       10 |                               150k / 12k |    $21.00 |     $42.00 |     $63.00 |
+
+For a 2,500-word chapter, the corresponding amortized figures are approximately **$0.085, $0.30, and $1.05**, before excluded work.
+
+The general calculation is:
+
+$$
+C=\frac{T_{\mathrm{input}}p_{\mathrm{input}}
+       +T_{\mathrm{output}}p_{\mathrm{output}}}{10^6}.
+$$
+
+Using Opus 5 for all calls instead of Sonnet 5 would multiply these particular uncached token-cost estimates by **2.5**, based on the listed prices. ([Claude Platform][8])
+
+**This is not a claim that a publishable novel costs $12.** It is the API cost implied by one bounded workload. Repeated branching, extensive reasoning, failed runs, and full-book rewrites can dominate the final bill.
+
+### 18.5 Full-prefix economics
+
+With 100 scenes, 1,800 tokens of new prose per scene, and 3,000 tokens of fixed instructions, repeatedly resending all earlier scenes consumes:
+
+$$
+T_{\mathrm{input}}
+= 1{,}800\frac{100(99)}{2}+3{,}000(100)
+=9.21\text{ million tokens}.
+$$
+
+At the reference prices, that is approximately **$20.22** including the 180,000 output tokens, before other work.
+
+The point is not that full context is unaffordable. It is that repeated prefix reading scales differently from bounded context, and caching materially changes the comparison.
+
+### 18.6 Latency
+
+At an explicitly hypothetical **aggregate delivery rate of 50 output tokens per second**, the output-token component for a 100k-word run would be approximately:
+
+| Scenario                 | Output processing component |
+| ------------------------ | --------------------------: |
+| Single writer            |                      1 hour |
+| Stateful pipeline        |                   2.8 hours |
+| Heavy editorial pipeline |                   6.7 hours |
+
+These are not measured wall-clock times. Prefill, queueing, reasoning, network overhead, retries, and parallel execution change the result.
+
+Parallelize independent critiques and isolated alternatives. Do not parallelize canonical adjacent chapters as though they have no state dependencies.
+
+---
+
+## 19. Repositories to study, reuse, or fork
+
+### Study first
+
+**InkOS** should be the first operational architecture read: examine its runner, review cycle, memory database, persistence decisions, and tests around those boundaries.
+
+**ainovel-cli** should be the first agent-control read: inspect the pure router, worker tools, rewrite queues, and structural refresh semantics.
+
+**NovelForge** should be the first configurable-authoring read, while **Novel-OS** deserves close attention for manuscript approval and accepted-text projection. These recommendations follow from the inspected code rather than star counts.
+
+### Reuse selectively
+
+| Source                             | What I would reuse or adapt                                                   | What I would not assume                                          |
+| ---------------------------------- | ----------------------------------------------------------------------------- | ---------------------------------------------------------------- |
+| **Novel-OS, MIT**                  | Authoring approval semantics, structured findings, selected editor components | That its continuity heuristics are sufficiently accurate         |
+| **ConStory-Bench, MIT-documented** | Error taxonomy, judging infrastructure, data-processing conventions           | That its existing evaluation proves full-novel quality           |
+| **ainovel-cli, Apache-2.0**        | Deterministic routing ideas and potentially isolated compatible components    | That a consistency tool invocation proves consistency            |
+| **InkOS, AGPL-3.0**                | A strong baseline or an AGPL-compatible application fork                      | That all persistence operations form one crash-safe transaction  |
+| **NovelForge, AGPL-3.0**           | An authoring-platform fork when its licensing and stack fit                   | That graph interfaces enforce every temporal/epistemic invariant |
+
+License notices, dependencies, and copied-file provenance should be checked before incorporation. I would not copy from the repositories whose reuse license was not established merely because their code is public. ([GitHub Docs][2])
+
+### Fork or new implementation?
+
+**For improving an existing usable autonomous tool: fork InkOS.**
+
+**For investigating the architecture proposed here: build a new core.**
+
+That is a deliberate distinction. CanonForge’s main contribution would change the authority model for prose, facts, beliefs, and revisions. Retrofitting that into a file-authoritative application can be more complicated than implementing a small, explicit state engine and reusing compatible authoring components around it.
+
+---
+
+## 20. Final verdict
+
+> **If I were building the strongest open-source AI system for writing a 100,000-word novel in September 2026, what would I build, reuse, and implement myself?**
+
+I would build **CanonForge: a deterministic, transactional narrative-state engine with rolling planning, viewpoint-specific context, evidence-grounded state updates, and dependency-aware manuscript revision**.
+
+I would use **InkOS and ainovel-cli as the main operational baselines**, study **NovelForge’s authoring model**, selectively reuse **MIT-licensed Novel-OS components**, and extend **ConStory-Bench** for controlled knowledge, temporal, payoff, and revision tests. I would incorporate the ideas of NWM and constrained scene generation as prior art, not claim that a narrative graph or a consistency critic is new.
+
+The major work I would implement myself is the integration:
+
+**One accepted manuscript revision; separate world truth, character beliefs, and reader disclosures; transactional state commits; explicit revision-impact analysis; and rigorous 100,000-word evaluation.**
+
+I would **not** start by adding twenty agents, continuously simulating every character, or assuming that a million-token prompt solves narrative reasoning.
+
+**The strongest opportunity is not a larger writing committee. It is a system that can explain what is true, who knows it, why a scene is allowed to say it, and what must change when the author revises an earlier chapter.**
+
+[1]: https://arxiv.org/abs/2607.05577 "https://arxiv.org/abs/2607.05577"
+[2]: https://docs.github.com/en/repositories/managing-your-repositorys-settings-and-features/customizing-your-repository/licensing-a-repository "Licensing a repository - GitHub Docs"
+[3]: https://github.com/aiwaves-cn/RecurrentGPT "https://github.com/aiwaves-cn/RecurrentGPT"
+[4]: https://arxiv.org/html/2506.16445v1 "StoryWriter: A Multi-Agent Framework for Long Story Generation"
+[5]: https://arxiv.org/abs/2304.03442 "https://arxiv.org/abs/2304.03442"
+[6]: https://platform.claude.com/docs/en/models/sonnet-5/whats-new-sonnet-5?utm_source=chatgpt.com "What's new in Claude Sonnet 5 - Claude Platform Docs"
+[7]: https://doi.org/10.48550/arXiv.2307.03172 "https://doi.org/10.48550/arXiv.2307.03172"
+[8]: https://platform.claude.com/docs/en/about-claude/pricing "https://platform.claude.com/docs/en/about-claude/pricing"
+[9]: https://github.com/yangkevin2/doc-story-generation "https://github.com/yangkevin2/doc-story-generation"
+[10]: https://arxiv.org/html/2412.13575v1 "Generating Long-form Story Using Dynamic Hierarchical Outlining with Memory-Enhancement"
+[11]: https://arxiv.org/abs/2608.05169 "https://arxiv.org/abs/2608.05169"
+[12]: https://github.com/LostRuins/koboldcpp "https://github.com/LostRuins/koboldcpp"
