@@ -1,4 +1,4 @@
-import type { ModelProvider, ModelMessage } from "../providers/types.js";
+import type { CompletionOptions, ModelMessage, ModelProvider, StreamCallbacks } from "../providers/types.js";
 
 export type RevisionAction = 
   | "expand_scene" 
@@ -12,12 +12,14 @@ export interface RevisePassageOptions {
   action: RevisionAction;
   customInstruction?: string;
   surroundingContext?: string;
+  completion?: CompletionOptions;
+  callbacks?: StreamCallbacks;
 }
 
 export class RevisionEngine {
   constructor(private provider: ModelProvider) {}
 
-  async revisePassage(opts: RevisePassageOptions): Promise<string> {
+  buildMessages(opts: RevisePassageOptions): ModelMessage[] {
     const actionPrompts: Record<RevisionAction, string> = {
       expand_scene: "Expand the selected passage with richer physical interaction, internal character thoughts, and detailed martial environment reactions.",
       tighten_pacing: "Tighten the prose, removing redundancies and excess filler while keeping the narrative punchy and fast.",
@@ -41,7 +43,7 @@ ${opts.selectedText}
 
 Output ONLY the revised replacement prose without introductory commentary or markdown fences.`;
 
-    const messages: ModelMessage[] = [
+    return [
       {
         role: "system",
         content: "You are an elite prose polisher and revision assistant. Output only the revised replacement prose.",
@@ -51,10 +53,18 @@ Output ONLY the revised replacement prose without introductory commentary or mar
         content: prompt,
       },
     ];
+  }
 
-    const result = await this.provider.generateText(messages, {
+  async revisePassage(opts: RevisePassageOptions): Promise<string> {
+    const messages = this.buildMessages(opts);
+
+    const completion = {
       temperature: 0.7,
-    });
+      ...opts.completion,
+    };
+    const result = opts.callbacks
+      ? await this.provider.streamText(messages, opts.callbacks, completion)
+      : await this.provider.generateText(messages, completion);
 
     return result.trim();
   }

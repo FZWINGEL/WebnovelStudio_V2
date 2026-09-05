@@ -5,14 +5,14 @@
 When documents disagree, this order wins:
 
 1. **`AGENTS.md`** — this file: engineering constraints and repository operating rules.
-2. **`UX_WORKFLOW.md`** — target product and backend contract. The current tree does **not** yet satisfy it. Do not wire UI to existing generate/approve routes as if it did.
-3. **Source and tests** — current implemented behavior. A green `npm test` asserts the old mutation-first pipeline until the matching `UX_WORKFLOW.md` slice replaces `tests/integration/workflow.test.ts`.
+2. **`UX_WORKFLOW.md`** — target product and backend contract. Verify each slice against current source and tests; task checkboxes alone do not establish completion.
+3. **Source and tests** — current implemented behavior. `tests/integration/workflow.test.ts` covers the candidate/commit workflow; focused safety and browser regressions cover the repaired contracts.
 4. **`README.md`** — current user-visible capabilities only. Do not describe target UX as if it shipped.
 5. **`SPEC.md`** — stable technology and domain baseline. Workflow, persistence, audit, and authority semantics live in `UX_WORKFLOW.md`, not there.
 
 Do not implement a `SPEC.md` paragraph that `UX_WORKFLOW.md` forbids. Where those two conflict on product behavior, `UX_WORKFLOW.md` wins; where they conflict on engineering constraints (no Effect, no intent state machines, radical simplicity), this file wins.
 
-Implementation starts at **Phase 0A** in `UX_WORKFLOW.md` §13. Do not assign all of Phase 0 as one task. Broad UI waits until Phase 0A–0E tests pass.
+Implement changes in bounded slices following `UX_WORKFLOW.md` §13. Keep Phase 0A–0E contract tests passing when extending the writing UI.
 
 ---
 
@@ -51,7 +51,7 @@ Traditional AI writing tools either dump unconstrained raw prose or act as rigid
 ```
 ┌─────────────────────────────────────────────────────────────┐
 │                      UI / Clients                           │
-│   Model picker playground · REST clients · future UIs       │
+│       Studio · Setup · Chapter Desk · Ledger · Reader      │
 └──────────────────────────────┬──────────────────────────────┘
                                │ HTTP / JSON / SSE
 ┌──────────────────────────────▼──────────────────────────────┐
@@ -111,7 +111,7 @@ CLI-first (inherit the author's local login). HTTP adapters exist for headless/s
 
 ## 4. Core Domain Models & Modules
 
-These are the modules to extend. **Target** authority, candidate, audit, and settlement semantics are in `UX_WORKFLOW.md`. Several generators still write authoritative rows on generate; the context compiler does not yet inject plot threads; L1 does not yet implement beat coverage. Do not treat this section as a claim that those gaps are closed.
+These are the modules to extend. **Target** authority, candidate, audit, and settlement semantics are in `UX_WORKFLOW.md`. Current generators persist candidates before explicit commits, and chapter generation records immutable receipts. Review source and focused tests before claiming any broader target behavior is complete.
 
 ### 4.1 Project & Story Bible (`src/core/story/`)
 - **Project**: `id`, `title`, `slug`, `genre`, `target_language`, `created_at`.
@@ -134,7 +134,7 @@ These are the modules to extend. **Target** authority, candidate, audit, and set
 ### 4.5 Context Compiler (`src/core/context/`)
 Builds the prompt packet for a chapter draft:
 1. System: world rules, style bible, locked terms, forbidden tropes.
-2. Current state: last 1–3 chapters, active threads.
+2. Current state: accepted summaries from the preceding two chapters. Prior prose is currently omitted; pinned threads are recorded in source metadata but need explicit prompt injection before claiming full thread context.
 3. Entity dossiers for characters/locations in this chapter only.
 4. Chapter blueprint: beats, target word count, tension goals.
 
@@ -146,10 +146,10 @@ Builds the prompt packet for a chapter draft:
 - Canon sync **proposes** new facts; the caller commits them.
 
 ### 4.7 Export (`src/core/export/`)
-Markdown, combined TXT, and HTML export. No EPUB in source. Current exporters fall back to the newest draft when none is approved — `UX_WORKFLOW.md` §7.
+Markdown, combined TXT, and HTML export use approved draft pointers. Incomplete projects require explicit partial export and report omitted chapter numbers. The historical `EpubExporter` class produces HTML, not EPUB.
 
 ### 4.8 Model picker & traits (`src/ui/modelPicker/`)
-Playground at `/`, `/model-picker`, `/playground`. This is **not** the full writing UI.
+The standalone picker is at `/model-picker`; `/playground` uses the Studio shell. `/` is the Studio home. The picker and traits also appear in the writing shell.
 
 - **Picker**: browse-only sidebar; commit on row click / Enter / Ctrl/⌘+1–9. Cross-provider fuzzy search. Favorites in `localStorage`.
 - **Traits**: separate control beside the picker. Reasoning, Fast/service tier, context window, thinking. Ultrathink is a prompt prefix, not a CLI `--effort`. No thinking-token-budget slider.
@@ -160,11 +160,9 @@ Playground at `/`, `/model-picker`, `/playground`. This is **not** the full writ
 
 ## 5. Implementation Status
 
-Phases 1–6 of the original roadmap exist as source: SQLite repos, mock + CLI/HTTP providers, story/canon/outline/draft/audit/sync/export, Express REST + SSE, tests. That source does **not** satisfy `UX_WORKFLOW.md`.
+The current tree includes eight ordered SQLite migrations, candidate and revision persistence, audits and approval gates, provider-backed settlement, continuity reconciliation, approved exports, and Studio/Setup/Desk/Ledger/Reader screens. It remains a local prototype; mock-based acceptance does not establish live-provider or long-manuscript reliability.
 
-**Shipped UI:** model picker playground only.
-
-**Next implementation:** `UX_WORKFLOW.md` Phase 0A (migration runner), then 0B–0E, then the Phase 1 Chapter Desk. Do not start broad UI against the current generate/approve routes.
+The September 2026 stabilization repairs autosave, validated database restore, settlement source binding, Stop/resume/partial-output recovery, selected plan metadata, model traits, transactional commits, and production asset packaging. See `CURRENT_STATE_REVIEW.md` for the original findings and verification record.
 
 When adding work, extend these modules. Do not restart the stack or add a second provider/orchestration framework.
 
@@ -189,13 +187,16 @@ WebnovelStudio_V2/
 │   │   ├── story/ · canon/ · terms/ · outline/
 │   │   ├── context/ · draft/ · audit/ · sync/ · export/
 │   ├── server/                    # Express app, REST, SSE
-│   └── ui/modelPicker/            # Playground picker + traits
+│   └── ui/                        # Studio, Desk, Setup, Ledger, Reader, picker
 └── tests/
     ├── unit/
-    └── integration/
+    ├── integration/
+    └── browser/                  # Isolated mock Playwright regressions
 ```
 
 Ignored locally (do not commit): `node_modules/`, `dist/`, `*.db`, `model-catalog-cache.json`, `t3code_ref/`, and third-party clones under `Research/` (keep `Research/RESEARCH.md`).
+
+Also keep backups, Playwright output, `.specify/tmp-ui-qa/`, machine-local agent state, and generated handoff ZIPs out of commits. The shared `.agents/skills/`, `.cursor/skills/`, and Spec Kit templates/scripts are repository tooling; `.gitignore` defines the exact exclusions.
 
 ---
 
@@ -208,5 +209,5 @@ Ignored locally (do not commit): `node_modules/`, `dist/`, `*.db`, `model-catalo
 5. **Preserve User Autonomy**: Generation produces candidates; the user/caller selects what becomes canon.
 6. **CLI picker behavior**: Live-discover, then fall back to `src/core/providers/modelCatalog.ts`. Cache the last catalog. Do not put reasoning/thinking controls inside the model list.
 7. **Codex defaults**: Luna + Max + Fast unless the user explicitly picks something else.
-8. **Commands**: `npm test` and `npx tsc --noEmit` before claiming a change works. `npm run dev` serves `http://127.0.0.1:3000/`.
-9. **Documentation authority**: Follow §0. Do not treat `SPEC.md` token budgets, beat-coverage audits, WAL, or a migration runner as present in source. Do not treat `README.md` “choice-first” copy as a description of arc/outline/term routes.
+8. **Commands**: `npm test` and `npx tsc --noEmit` before claiming a change works. Run `npm run test:browser` for writing UI changes and `npm run build` for packaging changes. `npm run dev` serves `http://127.0.0.1:3000/`.
+9. **Documentation authority**: Follow §0. Verify token budgets, coverage checks, migration behavior, and provider capabilities in source; do not infer implementation from specifications or completed task checkboxes.

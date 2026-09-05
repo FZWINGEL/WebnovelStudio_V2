@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { OpenAIProvider } from "./openai.provider.js";
 import type { ModelMessage, CompletionOptions, StreamCallbacks } from "./types.js";
+import { ProviderError } from "./types.js";
 
 export class OpenRouterProvider extends OpenAIProvider {
   override name: string = "openrouter";
@@ -41,6 +42,7 @@ export class OpenRouterProvider extends OpenAIProvider {
       method: "POST",
       headers: this.getAuthHeader(),
       body: JSON.stringify(body),
+      signal: options?.signal,
     });
 
     if (!response.ok) {
@@ -69,6 +71,7 @@ export class OpenRouterProvider extends OpenAIProvider {
       method: "POST",
       headers: this.getAuthHeader(),
       body: JSON.stringify(body),
+      signal: options?.signal,
     });
 
     if (!response.ok) {
@@ -121,7 +124,14 @@ export class OpenRouterProvider extends OpenAIProvider {
       callbacks.onComplete?.(fullText);
       return fullText;
     } catch (err: unknown) {
-      const error = err instanceof Error ? err : new Error(String(err));
+      const cause = err instanceof Error ? err : new Error(String(err));
+      const error = new ProviderError({
+        kind: options?.signal?.aborted ? "aborted" : "network",
+        message: cause.message,
+        retryable: true,
+        stdout: fullText,
+        partialText: fullText,
+      }, { cause });
       callbacks.onError?.(error);
       throw error;
     }

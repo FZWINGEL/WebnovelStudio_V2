@@ -29,20 +29,20 @@ export class ProjectRepository {
     const stmt = this.db.prepare("SELECT * FROM projects WHERE id = ?");
     const row = stmt.get(id) as Record<string, unknown> | undefined;
     if (!row) return null;
-    return row as unknown as Project;
+    return this.formatProjectRow(row);
   }
 
   getProjectBySlug(slug: string): Project | null {
     const stmt = this.db.prepare("SELECT * FROM projects WHERE slug = ?");
     const row = stmt.get(slug) as Record<string, unknown> | undefined;
     if (!row) return null;
-    return row as unknown as Project;
+    return this.formatProjectRow(row);
   }
 
   listProjects(): Project[] {
     const stmt = this.db.prepare("SELECT * FROM projects ORDER BY updated_at DESC");
     const rows = stmt.all() as Record<string, unknown>[];
-    return rows as unknown as Project[];
+    return rows.map((row) => this.formatProjectRow(row));
   }
 
   updateProject(id: string, updates: Partial<ProjectInput>): Project | null {
@@ -72,6 +72,45 @@ export class ProjectRepository {
   deleteProject(id: string): void {
     const stmt = this.db.prepare("DELETE FROM projects WHERE id = ?");
     stmt.run(id);
+  }
+
+  setContinuityDirtyFrom(id: string, chapterNumber: number | null): void {
+    if (chapterNumber == null) {
+      this.db.prepare("UPDATE projects SET continuity_dirty_from_chapter = NULL, updated_at = CURRENT_TIMESTAMP WHERE id = ?")
+        .run(id);
+      return;
+    }
+    this.db.prepare(`
+      UPDATE projects
+      SET continuity_dirty_from_chapter = CASE
+        WHEN continuity_dirty_from_chapter IS NULL OR continuity_dirty_from_chapter > ? THEN ?
+        ELSE continuity_dirty_from_chapter
+      END,
+      updated_at = CURRENT_TIMESTAMP
+      WHERE id = ?
+    `).run(chapterNumber, chapterNumber, id);
+  }
+
+  markTerminologyReviewed(id: string): Project | null {
+    this.db.prepare("UPDATE projects SET terminology_reviewed = 1, updated_at = CURRENT_TIMESTAMP WHERE id = ?").run(id);
+    return this.getProject(id);
+  }
+
+  private formatProjectRow(row: Record<string, unknown>): Project {
+    return {
+      id: String(row.id),
+      title: String(row.title),
+      slug: String(row.slug),
+      genre: String(row.genre || "cultivation"),
+      sub_genre: row.sub_genre ? String(row.sub_genre) : null,
+      target_language: String(row.target_language || "en"),
+      inspiration_tradition: String(row.inspiration_tradition || "translated_cultivation"),
+      summary: row.summary ? String(row.summary) : null,
+      continuity_dirty_from_chapter: row.continuity_dirty_from_chapter == null ? null : Number(row.continuity_dirty_from_chapter),
+      terminology_reviewed: Boolean(row.terminology_reviewed),
+      created_at: row.created_at ? String(row.created_at) : undefined,
+      updated_at: row.updated_at ? String(row.updated_at) : undefined,
+    };
   }
 
   createStoryBible(bible: StoryBibleInput): StoryBible {

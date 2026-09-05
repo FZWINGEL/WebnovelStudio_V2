@@ -1,4 +1,4 @@
-import express, { Express } from "express";
+import express, { Express, type ErrorRequestHandler } from "express";
 import cors from "cors";
 import path from "node:path";
 import type { DatabaseSync } from "node:sqlite";
@@ -15,7 +15,15 @@ import { createCanonRoutes } from "./routes/canon.routes.js";
 import { createOutlineRoutes } from "./routes/outline.routes.js";
 import { createDraftRoutes } from "./routes/draft.routes.js";
 import { createExportRoutes } from "./routes/export.routes.js";
+import { createPlotRoutes } from "./routes/plot.routes.js";
+import { createChapterRoutes } from "./routes/chapter.routes.js";
+import { createReviewRoutes } from "./routes/review.routes.js";
+import { mapErrorToJson, sendMappedError } from "./errors.js";
 import { getModelPickerPlaygroundHtml, registerModelPickerAssets } from "../ui/modelPicker/playgroundPage.js";
+import { registerStudioPages } from "../ui/studioPage.js";
+import { createStudioRoutes } from "./routes/studio.routes.js";
+
+export { mapErrorToJson, sendMappedError };
 
 const modelCatalogCache = createFileModelCatalogCache(
   path.join(path.dirname(config.dbPath), "model-catalog-cache.json"),
@@ -82,12 +90,16 @@ export function createApp(options: AppOptions): { app: Express; repos: Repositor
   app.use("/api", createCanonRoutes(repos, provider));
   app.use("/api", createOutlineRoutes(repos, provider));
   app.use("/api", createDraftRoutes(repos, provider));
+  app.use("/api", createPlotRoutes(repos, provider));
+  app.use("/api", createChapterRoutes(repos, provider));
+  app.use("/api", createReviewRoutes(repos, provider));
   app.use("/api", createExportRoutes(repos));
+  app.use("/api", createStudioRoutes(repos, options.db));
 
   registerModelPickerAssets(app);
+  registerStudioPages(app);
 
-  // Interactive Model Picker UI Playground
-  app.get(["/", "/model-picker", "/playground"], (_req, res) => {
+  app.get(["/model-picker", "/playground"], (_req, res) => {
     res.setHeader("Content-Type", "text/html; charset=utf-8");
     res.send(getModelPickerPlaygroundHtml());
   });
@@ -96,6 +108,11 @@ export function createApp(options: AppOptions): { app: Express; repos: Repositor
   app.use((req, res) => {
     res.status(404).json({ success: false, error: `Route ${req.method} ${req.path} not found` });
   });
+
+  const errorHandler: ErrorRequestHandler = (err, _req, res, _next) => {
+    sendMappedError(res, err);
+  };
+  app.use(errorHandler);
 
   return { app, repos };
 }

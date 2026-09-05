@@ -1,7 +1,17 @@
-import { spawn } from "node:child_process";
+import { spawn, type ChildProcess } from "node:child_process";
 import { z } from "zod";
 import type { ModelProvider, ModelMessage, CompletionOptions, StreamCallbacks, DiscoveredModel } from "../types.js";
+import { ProviderError } from "../types.js";
 import { parseLenientJson } from "../json.extractor.js";
+
+function abortProcessTree(proc: ChildProcess): void {
+  if (!proc.pid) return;
+  if (process.platform === "win32") {
+    spawn("taskkill", ["/pid", String(proc.pid), "/T", "/F"], { stdio: "ignore", windowsHide: true });
+    return;
+  }
+  proc.kill("SIGTERM");
+}
 
 export abstract class BaseCliProvider implements ModelProvider {
   abstract name: string;
@@ -96,13 +106,40 @@ export abstract class BaseCliProvider implements ModelProvider {
       });
 
       proc.on("error", (err) => {
-        callbacks.onError?.(err);
-        reject(new Error(`Failed to spawn ${this.executableName} CLI: ${err.message}`));
+        const failure = new ProviderError({
+          kind: "unknown",
+          message: `Failed to spawn ${this.executableName} CLI: ${err.message}`,
+          retryable: true,
+          stdout: accumulatedText,
+          partialText: accumulatedText,
+          stderr: errOutput,
+        }, { cause: err });
+        callbacks.onError?.(failure);
+        reject(failure);
       });
 
       proc.on("close", (code) => {
-        if (code !== 0 && accumulatedText.trim().length === 0) {
-          const err = new Error(`${this.executableName} CLI exited with code ${code}: ${errOutput}`);
+        if (options?.signal?.aborted) {
+          const err = new ProviderError({
+            kind: "aborted",
+            message: `${this.executableName} aborted`,
+            retryable: true,
+            stdout: accumulatedText,
+            stderr: errOutput,
+            exitCode: code ?? undefined,
+          });
+          callbacks.onError?.(err);
+          return reject(err);
+        }
+        if (code !== 0) {
+          const err = new ProviderError({
+            kind: "non_zero_exit",
+            message: `${this.executableName} CLI exited with code ${code}: ${errOutput}`,
+            retryable: true,
+            exitCode: code ?? undefined,
+            stdout: accumulatedText,
+            stderr: errOutput,
+          });
           callbacks.onError?.(err);
           return reject(err);
         }
@@ -116,9 +153,23 @@ export abstract class BaseCliProvider implements ModelProvider {
         proc.stdin.write(promptText);
         proc.stdin.end();
       } catch (writeErr: unknown) {
-        const err = writeErr instanceof Error ? writeErr : new Error(String(writeErr));
-        callbacks.onError?.(err);
-        reject(err);
+        const cause = writeErr instanceof Error ? writeErr : new Error(String(writeErr));
+        const failure = new ProviderError({
+          kind: "unknown",
+          message: cause.message,
+          retryable: true,
+          stdout: accumulatedText,
+          partialText: accumulatedText,
+          stderr: errOutput,
+        }, { cause });
+        callbacks.onError?.(failure);
+        reject(failure);
+      }
+
+      if (options?.signal) {
+        const onAbort = () => abortProcessTree(proc);
+        if (options.signal.aborted) onAbort();
+        else options.signal.addEventListener("abort", onAbort, { once: true });
       }
     });
   }

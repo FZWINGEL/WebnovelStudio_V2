@@ -5,6 +5,30 @@ export interface ModelMessage {
   content: string;
 }
 
+export type ProviderFailureKind = "aborted" | "non_zero_exit" | "network" | "parse" | "unknown";
+
+export interface ProviderFailure {
+  kind: ProviderFailureKind;
+  message: string;
+  retryable: boolean;
+  exitCode?: number;
+  stdout?: string;
+  /** Text emitted before a streaming provider failed. Kept separate from
+   * stdout so HTTP adapters can expose the same recovery contract as CLIs. */
+  partialText?: string;
+  stderr?: string;
+}
+
+export class ProviderError extends Error {
+  readonly failure: ProviderFailure;
+
+  constructor(failure: ProviderFailure, options?: { cause?: unknown }) {
+    super(failure.message, options?.cause ? { cause: options.cause } : undefined);
+    this.name = "ProviderError";
+    this.failure = failure;
+  }
+}
+
 export interface CompletionOptions {
   model?: string;
   temperature?: number;
@@ -16,6 +40,7 @@ export interface CompletionOptions {
   reasoningEffort?: "none" | "minimal" | "low" | "medium" | "high" | "xhigh" | "max" | "ultra";
   thinkingBudget?: number;
   optionSelections?: ProviderOptionSelection[];
+  signal?: AbortSignal;
 }
 
 export interface StreamCallbacks {

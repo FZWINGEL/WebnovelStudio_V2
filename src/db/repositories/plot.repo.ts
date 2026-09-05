@@ -44,10 +44,10 @@ export class PlotRepository {
     let rows: Record<string, unknown>[];
 
     if (status) {
-      stmt = this.db.prepare("SELECT * FROM plot_threads WHERE project_id = ? AND status = ? ORDER BY introduced_chapter ASC");
+      stmt = this.db.prepare("SELECT * FROM plot_threads WHERE project_id = ? AND status = ? AND retired_at IS NULL ORDER BY introduced_chapter ASC");
       rows = stmt.all(projectId, status) as Record<string, unknown>[];
     } else {
-      stmt = this.db.prepare("SELECT * FROM plot_threads WHERE project_id = ? ORDER BY introduced_chapter ASC");
+      stmt = this.db.prepare("SELECT * FROM plot_threads WHERE project_id = ? AND retired_at IS NULL ORDER BY introduced_chapter ASC");
       rows = stmt.all(projectId) as Record<string, unknown>[];
     }
 
@@ -90,8 +90,48 @@ export class PlotRepository {
     return this.getThread(id);
   }
 
+  updateArc(id: string, updates: Partial<StoryArcInput>): StoryArc | null {
+    const existing = this.getArc(id);
+    if (!existing) return null;
+    const merged = { ...existing, ...updates };
+    this.db.prepare(`
+      UPDATE story_arcs
+      SET arc_number = ?, title = ?, summary = ?, goals = ?, start_chapter = ?, end_chapter = ?
+      WHERE id = ?
+    `).run(
+      merged.arc_number,
+      merged.title,
+      merged.summary,
+      JSON.stringify(merged.goals || []),
+      merged.start_chapter,
+      merged.end_chapter || null,
+      id,
+    );
+    return this.getArc(id);
+  }
+
+  getArcByNumber(projectId: string, arcNumber: number): StoryArc | null {
+    const row = this.db.prepare(
+      "SELECT * FROM story_arcs WHERE project_id = ? AND arc_number = ? AND retired_at IS NULL",
+    ).get(projectId, arcNumber) as Record<string, unknown> | undefined;
+    if (!row) return null;
+    return this.formatArcRow(row);
+  }
+
+  retireThread(id: string): void {
+    this.db.prepare("UPDATE plot_threads SET retired_at = CURRENT_TIMESTAMP, active_revision_id = NULL, updated_at = CURRENT_TIMESTAMP WHERE id = ?").run(id);
+  }
+
+  retireArc(id: string): void {
+    this.db.prepare("UPDATE story_arcs SET retired_at = CURRENT_TIMESTAMP, active_revision_id = NULL WHERE id = ?").run(id);
+  }
+
   deleteThread(id: string): void {
-    this.db.prepare("DELETE FROM plot_threads WHERE id = ?").run(id);
+    this.retireThread(id);
+  }
+
+  deleteArc(id: string): void {
+    this.retireArc(id);
   }
 
   // --- Story Arcs ---
@@ -124,13 +164,9 @@ export class PlotRepository {
   }
 
   listArcs(projectId: string): StoryArc[] {
-    const stmt = this.db.prepare("SELECT * FROM story_arcs WHERE project_id = ? ORDER BY arc_number ASC");
+    const stmt = this.db.prepare("SELECT * FROM story_arcs WHERE project_id = ? AND retired_at IS NULL ORDER BY arc_number ASC");
     const rows = stmt.all(projectId) as Record<string, unknown>[];
     return rows.map((r) => this.formatArcRow(r));
-  }
-
-  deleteArc(id: string): void {
-    this.db.prepare("DELETE FROM story_arcs WHERE id = ?").run(id);
   }
 
   private formatThreadRow(row: Record<string, unknown>): PlotThread {
@@ -145,6 +181,8 @@ export class PlotRepository {
       target_resolution_chapter: row.target_resolution_chapter ? Number(row.target_resolution_chapter) : null,
       resolved_in_chapter: row.resolved_in_chapter ? Number(row.resolved_in_chapter) : null,
       notes: row.notes ? String(row.notes) : null,
+      active_revision_id: row.active_revision_id ? String(row.active_revision_id) : null,
+      retired_at: row.retired_at ? String(row.retired_at) : null,
       created_at: String(row.created_at),
       updated_at: String(row.updated_at),
     };
@@ -160,6 +198,8 @@ export class PlotRepository {
       goals: JSON.parse(String(row.goals || "[]")),
       start_chapter: Number(row.start_chapter),
       end_chapter: row.end_chapter ? Number(row.end_chapter) : null,
+      active_revision_id: row.active_revision_id ? String(row.active_revision_id) : null,
+      retired_at: row.retired_at ? String(row.retired_at) : null,
       created_at: String(row.created_at),
     };
   }

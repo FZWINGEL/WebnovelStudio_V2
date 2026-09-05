@@ -11,7 +11,7 @@ export const config = {
   port: parseInt(process.env.PORT || "3000", 10),
   host: process.env.HOST || "127.0.0.1",
   dbPath: process.env.DATABASE_PATH || path.resolve(process.cwd(), "webnovel_studio.db"),
-  defaultProvider: process.env.DEFAULT_PROVIDER || "claude",
+  defaultProvider: process.env.DEFAULT_PROVIDER || "codex",
   openaiApiKey: process.env.OPENAI_API_KEY,
   anthropicApiKey: process.env.ANTHROPIC_API_KEY,
   geminiApiKey: process.env.GEMINI_API_KEY,

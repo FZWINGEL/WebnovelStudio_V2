@@ -3,3 +3,8 @@ export * from "./canon.types.js";
 export * from "./terms.types.js";
 export * from "./outline.types.js";
 export * from "./draft.types.js";
+export * from "./workflow.types.js";
+export * from "./revision.types.js";
+export * from "./context.types.js";
+export * from "./audit.types.js";
+export * from "./segment.types.js";

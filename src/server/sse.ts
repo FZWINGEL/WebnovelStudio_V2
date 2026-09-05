@@ -2,8 +2,10 @@ import type { Response } from "express";
 
 export interface SSEResponse {
   sendToken: (token: string) => void;
+  sendDelta: (delta: string) => void;
   sendEvent: (event: string, data: unknown) => void;
   sendError: (error: string) => void;
+  sendWarning: (warning: string) => void;
   close: () => void;
 }
 
@@ -15,20 +17,40 @@ export function initSSE(res: Response): SSEResponse {
     "Access-Control-Allow-Origin": "*",
   });
 
+  let closed = false;
+  res.on("close", () => {
+    closed = true;
+  });
   res.write(": keepalive\n\n");
+
+  const write = (event: string, data: unknown) => {
+    if (closed || res.writableEnded) return;
+    res.write(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`);
+  };
 
   return {
     sendToken: (token: string) => {
-      res.write(`event: token\ndata: ${JSON.stringify({ token })}\n\n`);
+      write("delta", { delta: token, token });
+      write("token", { token });
+    },
+    sendDelta: (delta: string) => {
+      write("delta", { delta, token: delta });
+      write("token", { token: delta });
     },
     sendEvent: (event: string, data: unknown) => {
-      res.write(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`);
+      write(event, data);
     },
     sendError: (error: string) => {
-      res.write(`event: error\ndata: ${JSON.stringify({ error })}\n\n`);
+      write("error", { error });
+      write("failed", { error });
+    },
+    sendWarning: (warning: string) => {
+      write("warning", { warning });
     },
     close: () => {
-      res.write("event: done\ndata: {}\n\n");
+      if (closed || res.writableEnded) return;
+      write("done", {});
+      closed = true;
       res.end();
     },
   };

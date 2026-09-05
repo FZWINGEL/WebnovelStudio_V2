@@ -1,5 +1,5 @@
 import { z } from "zod";
-import type { ModelProvider, ModelMessage } from "../providers/types.js";
+import type { ModelProvider, ModelMessage, CompletionOptions } from "../providers/types.js";
 import { PremiseCandidateSchema, type PremiseCandidate, type StoryBible } from "../models/index.js";
 
 const PremiseResponseSchema = z.object({
@@ -18,7 +18,7 @@ export interface GeneratePremiseOptions {
 export class PremiseGenerator {
   constructor(private provider: ModelProvider) {}
 
-  async generateOptions(opts: GeneratePremiseOptions): Promise<PremiseCandidate[]> {
+  async generateOptions(opts: GeneratePremiseOptions, completion?: CompletionOptions): Promise<PremiseCandidate[]> {
     const count = opts.count || 3;
     const genre = opts.genre || "cultivation / xianxia";
     const subGenre = opts.subGenre ? ` (${opts.subGenre})` : "";
@@ -58,6 +58,7 @@ For each proposal, provide:
 
     const result = await this.provider.generateStructured(messages, PremiseResponseSchema, {
       temperature: 0.8,
+      ...completion,
     });
 
     return result.options;

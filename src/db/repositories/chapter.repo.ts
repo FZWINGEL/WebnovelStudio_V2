@@ -1,6 +1,7 @@
 import { DatabaseSync } from "node:sqlite";
 import { v4 as uuidv4 } from "uuid";
 import type { Chapter, ChapterInput, ChapterDraft, ChapterDraftInput } from "../../core/models/index.js";
+import { WorkflowConflictError } from "../errors.js";
 
 export class ChapterRepository {
   constructor(private db: DatabaseSync) {}
@@ -45,14 +46,14 @@ export class ChapterRepository {
   }
 
   getChapterByNumber(projectId: string, chapterNumber: number): Chapter | null {
-    const stmt = this.db.prepare("SELECT * FROM chapters WHERE project_id = ? AND chapter_number = ?");
+    const stmt = this.db.prepare("SELECT * FROM chapters WHERE project_id = ? AND chapter_number = ? AND retired_at IS NULL");
     const row = stmt.get(projectId, chapterNumber) as Record<string, unknown> | undefined;
     if (!row) return null;
     return this.formatChapterRow(row);
   }
 
   listChapters(projectId: string): Chapter[] {
-    const stmt = this.db.prepare("SELECT * FROM chapters WHERE project_id = ? ORDER BY chapter_number ASC");
+    const stmt = this.db.prepare("SELECT * FROM chapters WHERE project_id = ? AND retired_at IS NULL ORDER BY chapter_number ASC");
     const rows = stmt.all(projectId) as Record<string, unknown>[];
     return rows.map((r) => this.formatChapterRow(r));
   }
@@ -92,8 +93,63 @@ export class ChapterRepository {
     return this.getChapter(id);
   }
 
+  createWorkspace(input: { project_id: string; chapter_number: number; arc_id?: string | null }): Chapter {
+    const existing = this.getChapterByNumber(input.project_id, input.chapter_number);
+    if (existing) return existing;
+    return this.createChapter({
+      project_id: input.project_id,
+      chapter_number: input.chapter_number,
+      arc_id: input.arc_id || null,
+      title: `Chapter ${input.chapter_number}`,
+      summary: "(uncommitted)",
+      beats: [],
+      status: "outlined",
+    });
+  }
+
+  saveWorkingPlan(chapterId: string, plan: Record<string, unknown>): Chapter | null {
+    const existing = this.getChapter(chapterId);
+    if (!existing) return null;
+    this.db.prepare(
+      `UPDATE chapters SET working_plan_json = ?, working_plan_updated_at = CURRENT_TIMESTAMP, updated_at = CURRENT_TIMESTAMP WHERE id = ?`,
+    ).run(JSON.stringify(plan), chapterId);
+    return this.getChapter(chapterId);
+  }
+
+  applyPlanProjection(chapterId: string, plan: Record<string, unknown>): Chapter | null {
+    const existing = this.getChapter(chapterId);
+    if (!existing) return null;
+    return this.updateChapter(chapterId, {
+      title: String(plan.title || existing.title),
+      summary: String(plan.summary || existing.summary),
+      pov_character_id: (plan.pov_character_id as string | null | undefined) ?? existing.pov_character_id,
+      target_word_count: Number(plan.target_word_count || existing.target_word_count),
+      tension_level: Number(plan.tension_level || existing.tension_level),
+      cliffhanger_hook: (plan.cliffhanger_hook as string | null | undefined) ?? existing.cliffhanger_hook,
+      beats: (plan.beats as Chapter["beats"]) || existing.beats,
+      key_events: (plan.key_events as string[]) || existing.key_events,
+      active_canon_ids: (plan.active_canon_ids as string[]) || existing.active_canon_ids,
+      active_plot_thread_ids: (plan.active_plot_thread_ids as string[]) || existing.active_plot_thread_ids,
+    });
+  }
+
+  setActivePlanRevision(chapterId: string, revisionId: string | null): void {
+    this.db.prepare("UPDATE chapters SET active_plan_revision_id = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?")
+      .run(revisionId, chapterId);
+  }
+
+  setAcceptedSummaryRevision(chapterId: string, revisionId: string | null): void {
+    this.db.prepare("UPDATE chapters SET accepted_summary_revision_id = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?")
+      .run(revisionId, chapterId);
+  }
+
+  retireChapter(id: string): Chapter | null {
+    this.db.prepare("UPDATE chapters SET retired_at = CURRENT_TIMESTAMP, updated_at = CURRENT_TIMESTAMP WHERE id = ?").run(id);
+    return this.getChapter(id);
+  }
+
   deleteChapter(id: string): void {
-    this.db.prepare("DELETE FROM chapters WHERE id = ?").run(id);
+    this.retireChapter(id);
   }
 
   // --- Drafts ---
@@ -155,6 +211,9 @@ export class ChapterRepository {
   approveDraft(draftId: string): void {
     const draft = this.getDraft(draftId);
     if (!draft) throw new Error(`Draft ${draftId} not found`);
+    if (draft.is_partial) {
+      throw new WorkflowConflictError("PARTIAL_DRAFT", "Partial, failed, or cancelled drafts cannot be approved");
+    }
 
     // Mark all drafts for this chapter as not approved
     this.db.prepare("UPDATE chapter_drafts SET is_approved = 0 WHERE chapter_id = ?").run(draft.chapter_id);
@@ -190,6 +249,11 @@ export class ChapterRepository {
       active_plot_thread_ids: JSON.parse(String(row.active_plot_thread_ids || "[]")),
       status: (row.status as "outlined" | "drafting" | "audited" | "approved") || "outlined",
       approved_draft_id: row.approved_draft_id ? String(row.approved_draft_id) : null,
+      active_plan_revision_id: row.active_plan_revision_id ? String(row.active_plan_revision_id) : null,
+      accepted_summary_revision_id: row.accepted_summary_revision_id ? String(row.accepted_summary_revision_id) : null,
+      working_plan_json: row.working_plan_json ? JSON.parse(String(row.working_plan_json)) : null,
+      working_plan_updated_at: row.working_plan_updated_at ? String(row.working_plan_updated_at) : null,
+      retired_at: row.retired_at ? String(row.retired_at) : null,
       created_at: String(row.created_at),
       updated_at: String(row.updated_at),
     };
@@ -207,6 +271,11 @@ export class ChapterRepository {
       generation_time_ms: Number(row.generation_time_ms || 0),
       audit_summary: row.audit_summary ? JSON.parse(String(row.audit_summary)) : null,
       is_approved: Boolean(row.is_approved),
+      parent_draft_id: row.parent_draft_id ? String(row.parent_draft_id) : null,
+      content_hash: row.content_hash ? String(row.content_hash) : null,
+      origin: (row.origin as ChapterDraft["origin"]) || null,
+      run_id: row.run_id ? String(row.run_id) : null,
+      is_partial: Boolean(row.is_partial),
       created_at: String(row.created_at),
     };
   }

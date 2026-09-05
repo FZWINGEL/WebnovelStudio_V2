@@ -39,6 +39,7 @@ export interface ModelPickerStateOptions {
   apiBaseUrl?: string;
   initialProvider?: string;
   initialModel?: string;
+  initialOptions?: ProviderOptionSelection[];
   onChange?: (selection: ModelPickerSelection) => void;
   favoritesStorage?: KeyValueStorage;
   fetchImpl?: typeof fetch;
@@ -117,6 +118,7 @@ export class ModelPickerState {
     this.apiBaseUrl = options.apiBaseUrl || "";
     this.selectedProvider = options.initialProvider || "codex";
     this.selectedModel = options.initialModel || "gpt-5.6-luna";
+    this.options = options.initialOptions ?? [];
     this.onChangeCallback = options.onChange;
     this.fetchImpl = options.fetchImpl ?? fetch.bind(globalThis);
     this.storage = options.favoritesStorage ?? defaultStorage();
@@ -124,6 +126,7 @@ export class ModelPickerState {
     this.modelsByProvider = loadCachedCatalog(this.storage) ?? {};
     this.browsedSection = this.favorites.length > 0 ? "favorites" : this.selectedProvider;
     if (Object.keys(this.modelsByProvider).length > 0) {
+      this.alignSelectionToAvailableCatalog();
       this.applyModelCapabilities(this.getSelectedModelMetadata());
     }
     void this.fetchModels();
@@ -152,6 +155,22 @@ export class ModelPickerState {
     this.options = reconcileOptionSelections(meta?.optionDescriptors, this.options);
   }
 
+  private alignSelectionToAvailableCatalog(): void {
+    const providerModels = this.modelsByProvider[this.selectedProvider];
+    if (providerModels && providerModels.length > 0) {
+      if (!providerModels.some((model) => model.id === this.selectedModel)) {
+        const preferred = providerModels.find((model) => model.isDefault) ?? providerModels[0]!;
+        this.selectedModel = preferred.id;
+      }
+      return;
+    }
+    const mockModels = this.modelsByProvider.mock;
+    if (mockModels && mockModels.length > 0) {
+      this.selectedProvider = "mock";
+      this.selectedModel = mockModels.find((model) => model.isDefault)?.id ?? mockModels[0]!.id;
+    }
+  }
+
   async fetchModels(forceRefresh = false): Promise<void> {
     const hasCatalog = Object.keys(this.modelsByProvider).length > 0;
     const showLoading = forceRefresh || !hasCatalog;
@@ -169,18 +188,16 @@ export class ModelPickerState {
           this.modelsByProvider = json.data;
           this.storage.setItem(CATALOG_STORAGE_KEY, JSON.stringify(json.data));
 
-          const providerModels = this.modelsByProvider[this.selectedProvider];
-          if (providerModels && providerModels.length > 0) {
-            if (!providerModels.some((m) => m.id === this.selectedModel)) {
-              this.selectedModel = providerModels[0]!.id;
-            }
-          }
+          const before = `${this.selectedProvider}:${this.selectedModel}`;
+          this.alignSelectionToAvailableCatalog();
+          const selectionChanged = `${this.selectedProvider}:${this.selectedModel}` !== before;
 
           if (this.browsedSection !== "favorites" && !this.modelsByProvider[this.browsedSection]) {
             this.browsedSection = this.favorites.length > 0 ? "favorites" : this.selectedProvider;
           }
           this.clampHighlight();
           this.applyModelCapabilities(this.getSelectedModelMetadata());
+          if (selectionChanged) this.emitChange();
         }
       }
     } catch {

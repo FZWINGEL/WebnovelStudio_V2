@@ -1,5 +1,5 @@
 import { z } from "zod";
-import type { ModelProvider, ModelMessage } from "../providers/types.js";
+import type { ModelProvider, ModelMessage, CompletionOptions } from "../providers/types.js";
 import { CanonEntityCandidateSchema, type CanonEntityInput, type StoryBible } from "../models/index.js";
 
 const WorldEntitiesResponseSchema = z.object({
@@ -14,7 +14,7 @@ export interface GenerateWorldOptions {
 export class WorldGenerator {
   constructor(private provider: ModelProvider) {}
 
-  async generateWorldEntities(opts: GenerateWorldOptions): Promise<CanonEntityInput[]> {
+  async generateWorldEntities(opts: GenerateWorldOptions, completion?: CompletionOptions): Promise<CanonEntityInput[]> {
     const categories = opts.categories || ["realm", "faction", "location", "item"];
 
     const prompt = `You are a worldbuilding architect for a cultivation/progression fantasy web novel.
@@ -51,6 +51,7 @@ For each entity provide:
 
     const result = await this.provider.generateStructured(messages, WorldEntitiesResponseSchema, {
       temperature: 0.7,
+      ...completion,
     });
 
     return result.entities.map((e) => ({

@@ -11,6 +11,8 @@ export const PlotThreadSchema = z.object({
   target_resolution_chapter: z.number().int().optional().nullable(),
   resolved_in_chapter: z.number().int().optional().nullable(),
   notes: z.string().optional().nullable(),
+  active_revision_id: z.string().optional().nullable(),
+  retired_at: z.string().optional().nullable(),
   created_at: z.string().optional(),
   updated_at: z.string().optional(),
 });
@@ -29,6 +31,8 @@ export const StoryArcSchema = z.object({
   goals: z.array(z.string()).default([]),
   start_chapter: z.number().int().positive(),
   end_chapter: z.number().int().positive().optional().nullable(),
+  active_revision_id: z.string().optional().nullable(),
+  retired_at: z.string().optional().nullable(),
   created_at: z.string().optional(),
 });
 export type StoryArc = z.infer<typeof StoryArcSchema>;
@@ -55,6 +59,12 @@ export const ChapterBeatSchema = z.object({
 export type ChapterBeat = z.infer<typeof ChapterBeatSchema>;
 export type ChapterBeatInput = z.input<typeof ChapterBeatSchema>;
 
+/** LLM outline payloads may omit beat ids; callers assign them after parse. */
+export const GeneratedChapterBeatSchema = ChapterBeatSchema.extend({
+  id: z.string().min(1).optional(),
+});
+export type GeneratedChapterBeat = z.infer<typeof GeneratedChapterBeatSchema>;
+
 export const ChapterSchema = z.object({
   id: z.string(),
   project_id: z.string(),
@@ -72,6 +82,11 @@ export const ChapterSchema = z.object({
   active_plot_thread_ids: z.array(z.string()).default([]),
   status: z.enum(["outlined", "drafting", "audited", "approved"]).default("outlined"),
   approved_draft_id: z.string().optional().nullable(),
+  active_plan_revision_id: z.string().optional().nullable(),
+  accepted_summary_revision_id: z.string().optional().nullable(),
+  working_plan_json: z.record(z.unknown()).optional().nullable(),
+  working_plan_updated_at: z.string().optional().nullable(),
+  retired_at: z.string().optional().nullable(),
   created_at: z.string().optional(),
   updated_at: z.string().optional(),
 });

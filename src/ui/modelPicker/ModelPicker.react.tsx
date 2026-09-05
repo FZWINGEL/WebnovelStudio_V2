@@ -3,11 +3,13 @@ import { getProviderMeta } from "./modelPickerMeta.js";
 import { ModelPickerState, type ModelPickerSelection } from "./modelPickerState.js";
 import { nextPickerSurfaceLayer } from "./popoverStack.js";
 import { providerIconSvg, shortModelName } from "./providerIcons.js";
+import type { ProviderOptionSelection } from "../../core/providers/types.js";
 
 export interface ModelPickerReactProps {
   apiBaseUrl?: string;
   initialProvider?: string;
   initialModel?: string;
+  initialOptions?: ProviderOptionSelection[];
   onChange?: (selection: ModelPickerSelection) => void;
   className?: string;
 }
@@ -42,6 +44,7 @@ export function ModelPickerReact({
   apiBaseUrl = "",
   initialProvider = "codex",
   initialModel = "gpt-5.6-luna",
+  initialOptions,
   onChange,
   className = "",
 }: ModelPickerReactProps) {
@@ -51,6 +54,7 @@ export function ModelPickerReact({
         apiBaseUrl,
         initialProvider,
         initialModel,
+        initialOptions,
         onChange,
       }),
   );

@@ -27,6 +27,8 @@ export const CanonEntitySchema = z.object({
   status: z.enum(["alive", "dead", "unknown", "sealed"]).default("alive"),
   attributes: z.record(z.unknown()).default({}),
   introduced_in_chapter: z.number().int().positive().optional().nullable(),
+  active_revision_id: z.string().optional().nullable(),
+  retired_at: z.string().optional().nullable(),
   created_at: z.string().optional(),
   updated_at: z.string().optional(),
 });

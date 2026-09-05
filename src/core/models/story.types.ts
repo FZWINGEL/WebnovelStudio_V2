@@ -9,6 +9,8 @@ export const ProjectSchema = z.object({
   target_language: z.string().default("en"),
   inspiration_tradition: z.string().default("translated_cultivation"),
   summary: z.string().optional().nullable(),
+  continuity_dirty_from_chapter: z.number().int().optional().nullable(),
+  terminology_reviewed: z.boolean().default(false),
   created_at: z.string().optional(),
   updated_at: z.string().optional(),
 });

@@ -25,7 +25,7 @@ export class ProviderAdapterRegistry {
   private defaultInstanceId: string;
 
   constructor() {
-    this.defaultInstanceId = config.defaultProvider || "claude";
+    this.defaultInstanceId = config.defaultProvider || "codex";
     this.registerDefaults();
   }
 

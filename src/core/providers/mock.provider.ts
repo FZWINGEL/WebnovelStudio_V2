@@ -1,14 +1,17 @@
 import { z } from "zod";
 import type { ModelProvider, ModelMessage, CompletionOptions, StreamCallbacks } from "./types.js";
+import { ProviderError } from "./types.js";
 
 export class MockProvider implements ModelProvider {
   readonly name = "mock";
+  streamDelayMs = 0;
+  structuredMode: "ok" | "throw" | "parse_fail" = "ok";
 
   async generateText(messages: ModelMessage[], options?: CompletionOptions): Promise<string> {
     const fullText = messages.map((m) => m.content).join(" ").toLowerCase();
 
     if (fullText.includes("draft") || fullText.includes("chapter") || fullText.includes("prose") || fullText.includes("beat")) {
-      return this.generateMockChapterProse();
+      return this.streamText(messages, {}, options);
     }
 
     if (fullText.includes("audit")) {
@@ -19,7 +22,26 @@ export class MockProvider implements ModelProvider {
   }
 
   async generateStructured<T>(messages: ModelMessage[], schema: z.ZodType<T>, options?: CompletionOptions): Promise<T> {
+    if (this.structuredMode === "throw") {
+      throw new ProviderError({ kind: "network", message: "L2 provider unavailable", retryable: true });
+    }
+    if (this.structuredMode === "parse_fail") {
+      return schema.parse({ garbage: true });
+    }
     const fullPrompt = messages.map((m) => m.content).join(" ").toLowerCase();
+
+    if (fullPrompt.includes("continuity settlement analyzer")) {
+      const input = JSON.parse(messages.find((message) => message.role === "user")!.content) as { approved_prose: string };
+      const prose = input.approved_prose.trim();
+      return schema.parse({
+        summary: {
+          actual_summary: prose.slice(0, 700),
+          actual_hook: prose.split(/\n\s*\n/).at(-1) || null,
+          quoted_evidence: prose.slice(0, 160),
+        },
+        proposals: [],
+      });
+    }
 
     // 1. Character Generation
     if (fullPrompt.includes("character designer") || fullPrompt.includes("requested roles") || fullPrompt.includes("generate characters")) {
@@ -166,6 +188,33 @@ export class MockProvider implements ModelProvider {
       return schema.parse(mockArcs);
     }
 
+    // 4b. Plot thread candidates
+    if (fullPrompt.includes("plot thread planner") || fullPrompt.includes("plot-thread candidates")) {
+      const mockThreads = {
+        threads: [
+          {
+            title: "The mystery of the Azure Cauldron",
+            description: "An ancient bronze cauldron fragment bound into Han Chen's dantian, sealed by nine forgotten restrictions.",
+            category: "mystery",
+            status: "open",
+            introduced_chapter: 1,
+            target_resolution_chapter: 25,
+            notes: "Do not reveal the Grand Alchemist's identity in volume 1.",
+          },
+          {
+            title: "Steward Zhao's quota trap",
+            description: "Outer-court charcoal quotas are being inflated to force expulsions before the assessment.",
+            category: "sub_plot",
+            status: "open",
+            introduced_chapter: 1,
+            target_resolution_chapter: 8,
+            notes: "Continuity-critical once Zhao is confronted.",
+          },
+        ],
+      };
+      return schema.parse(mockThreads);
+    }
+
     // 5. Chapter Outline / Beat Generation
     if (fullPrompt.includes("outliner and beat architect") || fullPrompt.includes("structured beat sheets") || fullPrompt.includes("chapter outline")) {
       const mockOutlines = {
@@ -284,20 +333,42 @@ export class MockProvider implements ModelProvider {
   }
 
   async streamText(messages: ModelMessage[], callbacks: StreamCallbacks, options?: CompletionOptions): Promise<string> {
+    if (options?.signal?.aborted) {
+      const err = new ProviderError({ kind: "aborted", message: "Generation aborted", retryable: true });
+      callbacks.onError?.(err);
+      throw err;
+    }
+
     const fullText = this.generateMockChapterProse();
     const chunks = fullText.split(" ");
+    let accumulated = "";
 
     for (let i = 0; i < chunks.length; i++) {
-      const word = chunks[i] + (i < chunks.length - 1 ? " " : "");
-      if (callbacks.onToken) {
-        callbacks.onToken(word);
+      if (options?.signal?.aborted) {
+        const err = new ProviderError({
+          kind: "aborted",
+          message: "Generation aborted",
+          retryable: true,
+          stdout: accumulated,
+        });
+        callbacks.onError?.(err);
+        throw err;
       }
+      const word = chunks[i] + (i < chunks.length - 1 ? " " : "");
+      accumulated += word;
+      if (this.streamDelayMs > 0) {
+        await new Promise((resolve) => setTimeout(resolve, this.streamDelayMs));
+      }
+      callbacks.onToken?.(word);
     }
 
-    if (callbacks.onComplete) {
-      callbacks.onComplete(fullText);
+    if (options?.signal?.aborted) {
+      const err = new ProviderError({ kind: "aborted", message: "Generation aborted", retryable: true, stdout: accumulated });
+      callbacks.onError?.(err);
+      throw err;
     }
 
+    callbacks.onComplete?.(fullText);
     return fullText;
   }
 

@@ -19,5 +19,26 @@ Research/*/
 .DS_Store
 Thumbs.db
 *.log
+*.tmp
+*.swp
+*.bak
 .idea/
 .vscode/
+
+# Cursor local artifacts; keep Spec Kit skills committed.
+.cursor/*
+!.cursor/skills/
+!.cursor/skills/**
+
+# Codex local artifacts; keep Spec Kit skills committed.
+.agents/*
+!.agents/skills/
+!.agents/skills/**
+
+.playwright-cli/
+test-results/
+playwright-report/
+
+# Temporary visual checks and generated handoff archives.
+.specify/tmp-ui-qa/
+docs/v3/CHATGPT_PRO_CONTEXT.zip

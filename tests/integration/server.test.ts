@@ -86,9 +86,17 @@ describe("HTTP REST API Endpoints (Integration)", () => {
       body: JSON.stringify({ startChapter: 1, chapterCount: 1 }),
     });
     expect(outlineRes.status).toBe(200);
-    const outlineJson = await outlineRes.json() as { success: boolean; data: Array<{ id: string; chapter_number: number }> };
+    const outlineJson = await outlineRes.json() as { success: boolean; data: Array<{ id: string; reference_id: string }> };
     expect(outlineJson.data.length).toBe(1);
-    const chapterId = outlineJson.data[0]!.id;
+    const planOption = outlineJson.data[0]!;
+    const chapterId = planOption.reference_id;
+
+    const commitPlanRes = await fetch(`${baseUrl}/api/chapters/${chapterId}/plan/commit`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ optionId: planOption.id }),
+    });
+    expect(commitPlanRes.status).toBe(200);
 
     // 5. Context Compilation Preview
     const contextRes = await fetch(`${baseUrl}/api/chapters/${chapterId}/context`);
@@ -107,13 +115,13 @@ describe("HTTP REST API Endpoints (Integration)", () => {
     expect(draftJson.data.prose.length).toBeGreaterThan(100);
     const draftId = draftJson.data.id;
 
-    // 7. Audit Draft
-    const auditRes = await fetch(`${baseUrl}/api/drafts/${draftId}/audit`, {
+    // 7. Persist L1 audit
+    const auditRes = await fetch(`${baseUrl}/api/chapters/${chapterId}/audits/l1`, {
       method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ draftId }),
     });
     expect(auditRes.status).toBe(200);
-    const auditJson = await auditRes.json() as { success: boolean; data: { passed: boolean; l1_score: number } };
-    expect(auditJson.data.passed).toBe(true);
 
     // 8. Approve Draft
     const approveRes = await fetch(`${baseUrl}/api/drafts/${draftId}/approve`, {
@@ -157,5 +165,54 @@ describe("HTTP REST API Endpoints (Integration)", () => {
     expect(traitsRes.status).toBe(200);
     const traitsJs = await traitsRes.text();
     expect(traitsJs).toContain("createTraitsPicker");
+  });
+
+  it("serves a studio home with project rail and a mock demo bootstrap", async () => {
+    const home = await fetch(`${baseUrl}/`);
+    expect(home.status).toBe(200);
+    const html = await home.text();
+    expect(html).toContain("createStudioShell");
+    expect(html).toContain("model-picker-assets/ModelPicker.css");
+
+    const desk = await fetch(`${baseUrl}/chapter-desk`);
+    expect(desk.status).toBe(200);
+    const deskHtml = await desk.text();
+    expect(deskHtml).toMatch(/import \{ createChapterDesk \} from "\/ui-assets\/chapterDesk\/ChapterDesk\.js";\s*createStudioShell/);
+    expect(deskHtml).not.toMatch(/mount\(main, ctx\) \{\s*import \{/);
+
+    for (const [route, symbol] of [
+      ["/story-setup", "createStorySetup"],
+      ["/review-ledger", "createReviewLedger"],
+      ["/reader", "createReader"],
+    ] as const) {
+      const page = await fetch(`${baseUrl}${route}`);
+      expect(page.status).toBe(200);
+      const pageHtml = await page.text();
+      expect(pageHtml).toContain(symbol);
+      expect(pageHtml).not.toMatch(/mount\(main, ctx\) \{\s*import \{/);
+    }
+
+    const boot = await fetch(`${baseUrl}/api/studio/bootstrap`);
+    expect(boot.status).toBe(200);
+    const json = await boot.json() as { success: boolean; data: { project: { slug: string }; chapter: { id: string } } };
+    expect(json.success).toBe(true);
+    expect(json.data.project.slug).toBe("demo-azure-cauldron");
+    expect(json.data.chapter.id).toBeTruthy();
+
+    const shellJs = await fetch(`${baseUrl}/ui-assets/studio/studioShell.js`);
+    expect(shellJs.status).toBe(200);
+    const shellText = await shellJs.text();
+    expect(shellText).toContain("createStudioShell");
+    expect(shellText).toContain("/model-picker-assets/ModelPicker.js");
+    expect(shellText).toContain("studio-picker-row");
+    expect(shellText).toContain("Chapter Desk");
+
+    const deskJs = await fetch(`${baseUrl}/ui-assets/chapterDesk/ChapterDesk.js`);
+    expect(deskJs.status).toBe(200);
+    const deskText = await deskJs.text();
+    expect(deskText).toContain("data-action");
+    expect(deskText).toContain("cd-primary");
+    expect(deskText).toContain("studio-pill");
+    expect(deskText).toContain("Show evidence");
   });
 });

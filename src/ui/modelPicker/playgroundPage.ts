@@ -145,9 +145,11 @@ export function registerModelPickerAssets(app: Express): void {
         return;
       }
 
-      const directPath = path.join(MODEL_PICKER_DIR, file);
-      if ((file.endsWith(".css") || file.endsWith(".js")) && existsSync(directPath)) {
-        res.type(file.endsWith(".css") ? "css" : "js").send(readFileSync(directPath, "utf8"));
+      const directPath = [MODEL_PICKER_DIR, CORE_PROVIDERS_DIR]
+        .map((directory) => path.join(directory, file)).find((candidate) => existsSync(candidate));
+      if ((file.endsWith(".css") || file.endsWith(".js")) && directPath) {
+        const source = readFileSync(directPath, "utf8");
+        res.type(file.endsWith(".css") ? "css" : "js").send(file.endsWith(".js") ? source.replaceAll("../../core/providers/", "./") : source);
         return;
       }
 

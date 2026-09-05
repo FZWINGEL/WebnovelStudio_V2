@@ -1,7 +1,9 @@
 import { z } from "zod";
 import type { Repositories } from "../../db/repositories/index.js";
-import type { ModelProvider, ModelMessage } from "../providers/types.js";
-import { StoryArcCandidateSchema, type StoryArc } from "../models/index.js";
+import type { ModelProvider, ModelMessage, CompletionOptions } from "../providers/types.js";
+import { planningProvider, type PlanningCompletionOptions } from "../providers/planning-generation.js";
+import { StoryArcCandidateSchema, type GenerationOption, type StoryArc } from "../models/index.js";
+import { AuthoritativeCommitService } from "../commit/authoritative-commit.service.js";
 
 const ArcPlanResponseSchema = z.object({
   arcs: z.array(StoryArcCandidateSchema).min(1),
@@ -13,7 +15,7 @@ export class ArcPlanner {
     private provider: ModelProvider
   ) {}
 
-  async planArcs(projectId: string, totalVolumes: number = 3): Promise<StoryArc[]> {
+  async generateArcOptions(projectId: string, totalVolumes: number = 3, completion?: PlanningCompletionOptions): Promise<GenerationOption[]> {
     const bible = this.repos.projects.getActiveStoryBible(projectId);
     if (!bible) throw new Error(`Active StoryBible not found for project ${projectId}`);
 
@@ -45,20 +47,33 @@ For each arc specify:
       },
     ];
 
-    const result = await this.provider.generateStructured(messages, ArcPlanResponseSchema, {
+    const tracked = planningProvider(this.repos, this.provider, projectId, "outline", completion);
+    const result = await tracked.provider.generateStructured(messages, ArcPlanResponseSchema, {
       temperature: 0.7,
     });
 
-    const savedArcs: StoryArc[] = [];
-    for (const arc of result.arcs) {
-      const saved = this.repos.plot.createArc({
-        ...arc,
-        project_id: projectId,
-        goals: arc.goals || [],
-      });
-      savedArcs.push(saved);
-    }
+    const optionPayloads = result.arcs.map((arc) => ({
+      title: arc.title,
+      summary: arc.summary,
+      payload: arc as unknown as Record<string, unknown>,
+    }));
+    return this.repos.options.saveOptions(projectId, "outline", optionPayloads, null, tracked.runId);
+  }
 
-    return savedArcs;
+  async planArcs(projectId: string, totalVolumes: number = 3): Promise<GenerationOption[]> {
+    return this.generateArcOptions(projectId, totalVolumes);
+  }
+
+  commitArcOption(projectId: string, optionId: string): StoryArc {
+    const option = this.repos.options.getOption(optionId);
+    if (!option || option.project_id !== projectId || option.stage !== "outline") {
+      throw new Error(`Invalid arc option ${optionId}`);
+    }
+    const commit = new AuthoritativeCommitService(this.repos);
+    commit.commitOption(optionId);
+    const arcNumber = Number(option.payload.arc_number);
+    const arc = this.repos.plot.getArcByNumber(projectId, arcNumber);
+    if (!arc) throw new Error("Arc commit did not produce an authoritative row");
+    return arc;
   }
 }

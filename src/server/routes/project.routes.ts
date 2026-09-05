@@ -2,10 +2,15 @@ import { Router } from "express";
 import type { Repositories } from "../../db/repositories/index.js";
 import type { ModelProvider } from "../../core/providers/types.js";
 import { StoryBibleManager } from "../../core/story/bible.manager.js";
+import { OptionService } from "../../core/option/option.service.js";
+import { sendMappedError } from "../errors.js";
+import { resolveGenerationInvocation } from "../../core/providers/generation-request.js";
+import { buildSetupChecklist } from "../../core/story/setup-checklist.js";
 
 export function createProjectRoutes(repos: Repositories, provider: ModelProvider): Router {
   const router = Router();
   const bibleManager = new StoryBibleManager(repos, provider);
+  const options = new OptionService(repos);
 
   // List all projects
   router.get("/projects", (req, res) => {
@@ -59,6 +64,24 @@ export function createProjectRoutes(repos: Repositories, provider: ModelProvider
     }
   });
 
+  router.get("/projects/:id/setup-checklist", (req, res) => {
+    try {
+      res.json({ success: true, data: buildSetupChecklist(repos, req.params.id) });
+    } catch (e: unknown) {
+      sendMappedError(res, e);
+    }
+  });
+
+  router.post("/projects/:id/setup-checklist/terminology", (req, res) => {
+    try {
+      const project = repos.projects.markTerminologyReviewed(req.params.id);
+      if (!project) return res.status(404).json({ success: false, error: "Project not found" });
+      res.json({ success: true, data: buildSetupChecklist(repos, req.params.id) });
+    } catch (e: unknown) {
+      sendMappedError(res, e);
+    }
+  });
+
   // Update project
   router.put("/projects/:id", (req, res) => {
     try {
@@ -87,12 +110,14 @@ export function createProjectRoutes(repos: Repositories, provider: ModelProvider
   // Generate Premise / Bible Options
   router.post("/projects/:id/bible/generate", async (req, res) => {
     try {
+      const invocation = resolveGenerationInvocation(req.body, provider);
+      const manager = invocation.request.provider ? new StoryBibleManager(repos, invocation.provider) : bibleManager;
       const { count, toneHint, themeHints } = req.body;
-      const options = await bibleManager.generatePremiseOptions(req.params.id, {
+      const options = await manager.generatePremiseOptions(req.params.id, {
         count,
         toneHint,
         themeHints,
-      });
+      }, invocation.completion);
       res.json({ success: true, data: options });
     } catch (e: unknown) {
       const msg = e instanceof Error ? e.message : String(e);
@@ -124,6 +149,76 @@ export function createProjectRoutes(repos: Repositories, provider: ModelProvider
     } catch (e: unknown) {
       const msg = e instanceof Error ? e.message : String(e);
       res.status(500).json({ success: false, error: msg });
+    }
+  });
+
+  router.get("/projects/:id/options", (req, res) => {
+    try {
+      const stage = String(req.query.stage || "premise");
+      const listing = req.query.listing === "all" ? "all" : "latest";
+      const referenceId = typeof req.query.referenceId === "string" ? req.query.referenceId : null;
+      res.json({ success: true, data: options.list(req.params.id, stage, referenceId, listing) });
+    } catch (e: unknown) {
+      sendMappedError(res, e);
+    }
+  });
+
+  router.get("/projects/:id/options/runs", (req, res) => {
+    try {
+      const stage = String(req.query.stage || "premise");
+      const referenceId = typeof req.query.referenceId === "string" ? req.query.referenceId : null;
+      res.json({ success: true, data: options.previousRuns(req.params.id, stage, referenceId) });
+    } catch (e: unknown) {
+      sendMappedError(res, e);
+    }
+  });
+
+  router.post("/projects/:id/options/compare", (req, res) => {
+    try {
+      res.json({ success: true, data: options.compare(String(req.body.leftId), String(req.body.rightId)) });
+    } catch (e: unknown) {
+      sendMappedError(res, e);
+    }
+  });
+
+  router.post("/projects/:id/options/merge-preview", (req, res) => {
+    try {
+      res.json({ success: true, data: options.mergePreview(req.body.optionIds || []) });
+    } catch (e: unknown) {
+      sendMappedError(res, e);
+    }
+  });
+
+  router.post("/projects/:id/options/edit", (req, res) => {
+    try {
+      res.json({ success: true, data: options.saveEdited(String(req.body.parentId), req.body) });
+    } catch (e: unknown) {
+      sendMappedError(res, e);
+    }
+  });
+
+  router.post("/projects/:id/options/merge", (req, res) => {
+    try {
+      res.json({ success: true, data: options.saveMerged(req.body.optionIds || []) });
+    } catch (e: unknown) {
+      sendMappedError(res, e);
+    }
+  });
+
+  router.post("/projects/:id/options/commit", (req, res) => {
+    try {
+      const optionId = String(req.body.optionId || "");
+      const option = repos.options.getOption(optionId);
+      if (!option || option.project_id !== req.params.id) {
+        return res.status(404).json({ success: false, error: "Option not found" });
+      }
+      if (option.stage === "premise") {
+        const bible = bibleManager.commitPremiseOption(req.params.id, optionId);
+        return res.json({ success: true, data: { option, bible } });
+      }
+      res.json({ success: true, data: options.commit(optionId) });
+    } catch (e: unknown) {
+      sendMappedError(res, e);
     }
   });
 

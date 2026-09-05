@@ -1,0 +1,36 @@
+.rd-root {
+  background: var(--studio-bg, #0b0d10);
+  color: var(--studio-text, #e7ecf1);
+  min-height: calc(100vh - 64px);
+  font-family: Georgia, "Times New Roman", serif;
+  padding: 24px 28px 64px;
+  max-width: 760px;
+  margin: 0 auto;
+}
+
+.rd-toolbar {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  padding: 12px 0 14px;
+  margin-bottom: 18px;
+  background: color-mix(in srgb, var(--studio-bg, #0b0d10) 92%, transparent);
+  font-family: var(--studio-font, "Segoe UI", sans-serif);
+  font-size: 13px;
+  border-bottom: 1px solid var(--studio-border, rgb(255 255 255 / 10%));
+}
+
+.rd-nav { display: flex; flex-wrap: wrap; gap: 10px; margin-bottom: 8px; }
+.rd-nav a,
+.rd-export a,
+.rd-jump a { color: var(--studio-accent, #7dd3a0); }
+.rd-export { display: flex; flex-wrap: wrap; gap: 12px; }
+.rd-omitted { color: var(--studio-warn, #fbbf24); font-family: var(--studio-font, "Segoe UI", sans-serif); }
+.rd-continuous { display: flex; flex-direction: column; gap: 48px; }
+.rd-chapter h2 { font-size: 26px; letter-spacing: -0.02em; margin-bottom: 8px; }
+.rd-chapter p { line-height: 1.75; white-space: pre-wrap; }
+.rd-jump { font-family: var(--studio-font, "Segoe UI", sans-serif); font-size: 13px; }
+
+@media (max-width: 1365px) {
+  .rd-root { padding: 20px 16px 48px; }
+}

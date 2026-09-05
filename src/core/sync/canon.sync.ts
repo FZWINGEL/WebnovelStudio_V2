@@ -2,6 +2,7 @@ import { z } from "zod";
 import type { Repositories } from "../../db/repositories/index.js";
 import type { ModelProvider, ModelMessage } from "../providers/types.js";
 import type { CanonEntityCategory } from "../models/index.js";
+import { AuthoritativeCommitService } from "../commit/authoritative-commit.service.js";
 
 export const CanonProposalSchema = z.object({
   category: z.enum(["character", "location", "faction", "realm", "item", "rule"]),
@@ -68,23 +69,24 @@ Provide:
   }
 
   applyProposal(projectId: string, proposal: CanonProposal): void {
+    const commit = new AuthoritativeCommitService(this.repos);
     const existing = this.repos.canon.getEntityByName(projectId, proposal.name);
 
     if (proposal.action === "create" || !existing) {
-      this.repos.canon.createEntity({
-        project_id: projectId,
+      commit.commitCanonPayload(projectId, {
         category: proposal.category as CanonEntityCategory,
         name: proposal.name,
         power_level: proposal.new_power_level || null,
         status: proposal.new_status || "alive",
         personality_traits: [proposal.details],
       });
-    } else {
-      // Update existing entity
-      const updates: Record<string, unknown> = {};
-      if (proposal.new_power_level) updates.power_level = proposal.new_power_level;
-      if (proposal.new_status) updates.status = proposal.new_status;
-      this.repos.canon.updateEntity(existing.id!, updates);
+      return;
     }
+
+    const updates: Record<string, unknown> = {};
+    if (proposal.new_power_level) updates.power_level = proposal.new_power_level;
+    if (proposal.new_status) updates.status = proposal.new_status;
+    if (proposal.details) updates.personality_traits = [...(existing.personality_traits || []), proposal.details];
+    commit.editCanon(existing.id, updates);
   }
 }

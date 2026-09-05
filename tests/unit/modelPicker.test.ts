@@ -288,6 +288,37 @@ describe("ModelPickerState t3code behavior", () => {
     expect(state.getSelectedModel()).toBe("gpt-5.6-luna");
   });
 
+  it("falls back to mock when Codex is absent from the catalog", async () => {
+    const state = new ModelPickerState({
+      fetchImpl: (async () =>
+        ({
+          ok: true,
+          json: async () => ({
+            success: true,
+            data: {
+              mock: [
+                {
+                  id: "mock-gpt4",
+                  name: "Mock Fast Engine",
+                  provider: "mock",
+                  contextWindow: 128000,
+                  supportsThinking: false,
+                  isReasoningModel: false,
+                  recommendedFor: ["fast"],
+                },
+              ],
+            },
+          }),
+        }) as Response) as typeof fetch,
+      favoritesStorage: memoryStorage(),
+      initialProvider: "codex",
+      initialModel: "gpt-5.6-luna",
+    });
+    await state.fetchModels();
+    expect(state.getSelectedProvider()).toBe("mock");
+    expect(state.getSelectedModel()).toBe("mock-gpt4");
+  });
+
   it("hydrates the last discovered catalog immediately without waiting on the network", () => {
     const state = new ModelPickerState({
       fetchImpl: (async () => {

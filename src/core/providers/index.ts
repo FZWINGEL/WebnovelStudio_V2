@@ -4,6 +4,8 @@ import { providerRegistry } from "./registry.js";
 export * from "./types.js";
 export * from "./json.extractor.js";
 export * from "./optionSelections.js";
+export * from "./generation-request.js";
+export * from "./tracked-generation.js";
 export * from "./modelCatalog.js";
 export * from "./registry.js";
 export * from "./mock.provider.js";

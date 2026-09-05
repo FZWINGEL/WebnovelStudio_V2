@@ -1,6 +1,8 @@
 # WebnovelStudio V2 — UX Workflow Specification (UX_WORKFLOW.md)
 
-**Status:** Product direction approved. This file is the implementation contract. The current backend does **not** yet satisfy these invariants; do not wire UI to the existing generate/approve routes as if it did. Broad UI work waits until Phase 0A–0E tests pass. Do not assign all of Phase 0 as one implementation task.
+**Status (2026-09-05):** This remains the V2 implementation contract. The current tree includes the Phase 0 persistence/authority/review boundaries and the Studio, Setup, Desk, Ledger, and Reader surfaces. Preserve their contract tests when extending them; implementation checkboxes do not establish full acceptance. See [CURRENT_STATE_REVIEW.md](CURRENT_STATE_REVIEW.md) for the stabilization record and [README.md](README.md) for current behavior. Prior prose and pinned-thread text are still missing from compiled prompts; live-provider and novel-quality acceptance remain unverified.
+
+**Historical context:** Source-gap descriptions and the readiness inventory in §9 record the August 2026 baseline that motivated this contract. They are retained as design rationale, not as a current inventory. Phase ordering describes the original delivery sequence; it does not require rebuilding completed slices. The following “Checked against” paragraph records that original review.
 
 **Checked against:** `src/db/schema.sql`, `src/db/client.ts`, `src/server/routes/*`, `src/core/outline/arc.planner.ts`, `src/core/outline/beat.generator.ts`, `src/core/terms/termbase.manager.ts`, `src/core/story/bible.manager.ts`, `src/core/draft/chapter.drafter.ts`, `src/core/draft/revision.engine.ts`, `src/core/audit/*`, `src/core/sync/canon.sync.ts`, `src/core/context/context.compiler.ts`, `src/core/canon/canon.manager.ts`, `src/core/export/*`, `src/db/repositories/{option,chapter,plot,canon,project}.repo.ts`, `src/server/sse.ts`, `tests/integration/workflow.test.ts` (source-level review, 2026-08-15; contract revision 2026-08-16), and cross-checked against `AGENTS.md` (§0). `npm test` (59 tests, 12 files) and `npx tsc --noEmit` both pass on the pre-Phase-0 tree — a green suite is not evidence that the invariants below hold, because the suite asserts the old mutation-first pipeline (§9.2).
 
@@ -13,8 +15,8 @@
 When documents disagree, this order wins:
 
 1. **`AGENTS.md`** — engineering constraints and repository operating rules.
-2. **`UX_WORKFLOW.md`** — this file: target product and backend contract. The current tree does not yet satisfy it.
-3. **Source and tests** — current implemented behavior. A green `npm test` asserts the old pipeline until the matching Phase 0 slice replaces `tests/integration/workflow.test.ts`.
+2. **`UX_WORKFLOW.md`** — this file: target product and backend contract, with historical baseline notes explicitly separated from current implementation.
+3. **Source and tests** — current implemented behavior. `tests/integration/workflow.test.ts` now exercises candidate/commit boundaries; focused regression and browser tests supplement it.
 4. **`README.md`** — current user-visible capabilities only. Do not describe target UX as if it shipped.
 5. **`SPEC.md`** — stable technology and domain baseline. Workflow, persistence, audit, and authority semantics live here, not in `SPEC.md`.
 
@@ -106,7 +108,7 @@ The existing model picker and traits controls stay exactly where they are — a 
 
 Choice-first from the very first click. Setup is a sequence of **option boards**, all identical in shape, so the author learns one interaction and reuses it.
 
-**Do not ship this surface against the current generate routes.** Premise, character, and world already persist candidates in `generation_options`, but regenerate currently deletes prior rows (§9.2). Arc, outline, and term extraction currently write authoritative rows on generate (§9.1). Story Setup is Phase 2: Phase 0B closes the never-delete and direct-write gaps, and Phase 2 itself adds status, lineage, and comparison (§8.1) before any board renders.
+**Original prerequisite:** Story Setup required Phase 0B's candidate-only generation and never-delete boundaries before its Phase 2 boards could ship. Those boundaries and boards now exist; preserve their tests. The original direct-write and destructive-regeneration gaps are documented in §9 as historical rationale.
 
 ### 3.1 Board anatomy
 
@@ -132,7 +134,7 @@ Do not overload a single `is_selected` flag to mean highlighted, shortlisted, ac
 
 ### 3.2 Board sequence
 
-| Board | Intended operations | Current source (do not treat as ready) |
+| Board | Intended operations | Original source assessment (August 2026) |
 |---|---|---|
 | Premise / story bible | generate candidate batch → inspect / edit / merge / discard → explicit commit | `generatePremiseOptions` writes `generation_options` then `clearOptions` on regenerate (destroys prior batches, including the committed row). Commit exists. Phase 0B adds `source_run_id` and **never deletes** option rows on regenerate (test 22). Phase 2 adds status, lineage, and comparison. |
 | Characters | same; **independent multi-commit** from one batch | Generate persists options. `selectOption()` clears every other selection in the same stage/reference, which conflicts with multi-select. |
@@ -205,7 +207,7 @@ Keep `chapters.status` as a coarse persistence hint. Real workflow state is thos
 
 **Thread ledger** below, from `plot_threads`. At chapter 200 the spine shows only **overdue** (⚠, `target_resolution_chapter` < current and status is not `resolved`), **pinned / current-chapter** threads, **due soon**, and recently **resolved** (✓, kept briefly). The full searchable list lives in the Threads tab and the Review Ledger. Overdue-thread warnings are a high-leverage continuity mechanism for serial fiction; they are not claimed as “the single highest-value widget” without user testing.
 
-`plot_threads` is unreachable in the current tree — no code path creates a row (§9.1) — so this ledger renders an empty list until Phase 0E adds thread origination.
+Thread origination now exists through candidates, explicit commits, and settlement proposals. The original unreachable-table finding is retained in §9.1. Pinned-thread IDs in context metadata still do not establish that their text was injected into a prompt.
 
 Clicking a thread pins it into the chapter’s **working plan candidate** (`working_plan_json.active_plot_thread_ids`). That does not create an authoritative revision. **Commit plan** is what writes the pointer into the active plan revision (§8.2).
 
@@ -218,7 +220,7 @@ Beats are editable rows on the **working plan candidate**, each with instruction
 - Length tracks against `target_word_count` (or the locale unit in §3.3) live, colored against the L1 bounds so the author sees a gate failure coming.
 - **Stop** is always visible while streaming, must abort the provider request, and is a dedicated control. Esc does not cancel an expensive run (§12). Once cancellation is requested, cancellation wins the finalization race even if the provider returns a complete response first (§8.5).
 
-**Beat-scoped regeneration and “prose segmented by beat” are Missing, not Partial.** Today each draft is one `prose` string. `draftBeatByBeat` concatenates into `accumulatedProse` and persists only the final combined string, with no beat-to-prose mapping, segment id, source run, or replacement lineage. Each beat is sent only the accumulated preceding prose, the current beat instruction, and expected characters — **not** the complete compiled user context. Until an explicit segment representation exists (§8.4), the workbench shows a single prose document under the beat list. “Regenerate beat 3” is not offered.
+**Segmented drafting update:** `draft_segments`, per-beat generation, segment replacement, and linked resume runs now exist. The August implementation only concatenated prose and lacked segment identity; that gap motivated §8.4. Verify current generation/recovery tests and the compiler's documented context limits before claiming complete contextual coverage.
 
 When Phase 4 lands, a beat regeneration produces a **replacement candidate**, not an in-place splice:
 
@@ -594,9 +596,9 @@ Immutable revisions protect history only after a revision is saved. They do not 
 
 ---
 
-## 9. Backend readiness (current source)
+## 9. Backend readiness (historical August 2026 baseline)
 
-Setup and the chapter loop are **not** already served. The previous “Ready / renderer only” and “no new backend” claims were inaccurate.
+The inventory below is the original pre-implementation assessment. Setup and the chapter loop are now served. Use the dated stabilization record and current source/tests for present status; the old findings remain here to explain the required boundaries.
 
 ### 9.1 Direct-write and destructive paths
 

@@ -1,5 +1,5 @@
 import { z } from "zod";
-import type { ModelProvider, ModelMessage } from "../providers/types.js";
+import type { ModelProvider, ModelMessage, CompletionOptions } from "../providers/types.js";
 import { CanonEntityCandidateSchema, type CanonEntityInput, type StoryBible } from "../models/index.js";
 
 const CharacterResponseSchema = z.object({
@@ -16,7 +16,7 @@ export interface GenerateCharactersOptions {
 export class CharacterGenerator {
   constructor(private provider: ModelProvider) {}
 
-  async generateCharacters(opts: GenerateCharactersOptions): Promise<CanonEntityInput[]> {
+  async generateCharacters(opts: GenerateCharactersOptions, completion?: CompletionOptions): Promise<CanonEntityInput[]> {
     const roles = opts.roles || ["Protagonist", "Arrogant Sect Disciple", "Enigmatic Mentor / Elder"];
     const prompt = `You are a character designer for a high-quality serialized web novel.
 Generate ${opts.count || roles.length} distinct characters fitting the story bible.
@@ -57,6 +57,7 @@ For each character, include:
 
     const result = await this.provider.generateStructured(messages, CharacterResponseSchema, {
       temperature: 0.8,
+      ...completion,
     });
 
     return result.characters.map((c) => ({

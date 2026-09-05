@@ -14,7 +14,8 @@ async function main() {
 
   app.listen(config.port, config.host, () => {
     console.log(`[Server] Listening on http://${config.host}:${config.port}`);
-    console.log(`[UI Playground] Model Picker at: http://${config.host}:${config.port}/model-picker`);
+    console.log(`[Studio] Home ${config.host === "127.0.0.1" ? "http" : "http"}://${config.host}:${config.port}/`);
+    console.log(`[UI Playground] Isolated model picker at: http://${config.host}:${config.port}/model-picker`);
     console.log(`[Health] Check API status at: http://${config.host}:${config.port}/api/health`);
     console.log(`[Provider] Default LLM Provider: ${config.defaultProvider}`);
     console.log("-----------------------------------------");

@@ -4,6 +4,7 @@ export interface RegisterStyle {
   guidelines: string[];
   namingConventions: string[];
   honorificRules: string[];
+  proseRhythm: string[];
 }
 
 export const REGISTER_STYLES: Record<string, RegisterStyle> = {
@@ -26,7 +27,12 @@ export const REGISTER_STYLES: Record<string, RegisterStyle> = {
       "Elder (Zhanglao)",
       "Sect Master (Zhangmen)",
       "Fellow Daoist (Daoyou)"
-    ]
+    ],
+    proseRhythm: [
+      "Deliver visceral, tangible cultivation details (circulation of Qi in meridians, the smell of furnace herbs, the cold hum of spiritual treasures).",
+      "Write gripping, dynamic combat with distinct momentum and spatial clarity.",
+      "Ground character actions in concrete hierarchy and sect politics.",
+    ],
   },
   english_original: {
     name: "English Original Progression Fantasy",
@@ -43,7 +49,12 @@ export const REGISTER_STYLES: Record<string, RegisterStyle> = {
     honorificRules: [
       "Master / Apprentice",
       "Archmage / Lord / Initiate"
-    ]
+    ],
+    proseRhythm: [
+      "Ground magic in consistent physics and visible cost.",
+      "Keep combat spatially clear and character-driven.",
+      "Prefer concrete institutions and ranks over unexplained mysticism.",
+    ],
   },
   hybrid: {
     name: "Hybrid Cultivation / Progression",
@@ -58,7 +69,11 @@ export const REGISTER_STYLES: Record<string, RegisterStyle> = {
     honorificRules: [
       "Senior / Junior",
       "Sect Master / Guild Leader"
-    ]
+    ],
+    proseRhythm: [
+      "Blend cultivation texture with clear English progression stakes.",
+      "Keep ranks, costs, and institutions readable without dumping unexplained jargon.",
+    ],
   }
 };
 

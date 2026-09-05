@@ -20,6 +20,8 @@ export const TermbaseEntrySchema = z.object({
   forbidden_substitutions: z.array(z.string()).default([]),
   required_context_note: z.string().optional().nullable(),
   is_locked: z.boolean().default(true),
+  active_revision_id: z.string().optional().nullable(),
+  retired_at: z.string().optional().nullable(),
   created_at: z.string().optional(),
 });
 export type TermbaseEntry = z.infer<typeof TermbaseEntrySchema>;

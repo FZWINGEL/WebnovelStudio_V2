@@ -1,6 +1,7 @@
 import { z } from "zod";
 import type { ModelProvider, ModelMessage, CompletionOptions, StreamCallbacks } from "./types.js";
 import { parseLenientJson } from "./json.extractor.js";
+import { ProviderError } from "./types.js";
 
 export class GeminiProvider implements ModelProvider {
   name: string = "gemini";
@@ -46,6 +47,7 @@ export class GeminiProvider implements ModelProvider {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(body),
+      signal: options?.signal,
     });
 
     if (!response.ok) {
@@ -87,6 +89,7 @@ export class GeminiProvider implements ModelProvider {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(body),
+      signal: options?.signal,
     });
 
     if (!response.ok) {
@@ -129,6 +132,7 @@ export class GeminiProvider implements ModelProvider {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(body),
+      signal: options?.signal,
     });
 
     if (!response.ok) {
@@ -176,7 +180,14 @@ export class GeminiProvider implements ModelProvider {
       callbacks.onComplete?.(fullText);
       return fullText;
     } catch (err: unknown) {
-      const error = err instanceof Error ? err : new Error(String(err));
+      const cause = err instanceof Error ? err : new Error(String(err));
+      const error = new ProviderError({
+        kind: options?.signal?.aborted ? "aborted" : "network",
+        message: cause.message,
+        retryable: true,
+        stdout: fullText,
+        partialText: fullText,
+      }, { cause });
       callbacks.onError?.(error);
       throw error;
     }

@@ -1,13 +1,32 @@
 import type { Repositories } from "../../db/repositories/index.js";
+import { WorkflowConflictError } from "../../db/errors.js";
+import type { ProjectExportResult } from "./markdown.exporter.js";
 
 export class EpubExporter {
   constructor(private repos: Repositories) {}
 
-  exportCleanHtml(projectId: string): string {
+  exportCleanHtml(projectId: string, options?: { partial?: boolean }): string {
+    return this.exportProject(projectId, options).content;
+  }
+
+  exportProject(projectId: string, options?: { partial?: boolean }): ProjectExportResult {
     const project = this.repos.projects.getProject(projectId);
     if (!project) throw new Error(`Project ${projectId} not found`);
 
     const chapters = this.repos.chapters.listChapters(projectId);
+    const omittedChapterNumbers: number[] = [];
+    const approved = chapters.filter((ch) => {
+      if (ch.approved_draft_id && this.repos.chapters.getDraft(ch.approved_draft_id)) return true;
+      omittedChapterNumbers.push(ch.chapter_number);
+      return false;
+    });
+
+    if (omittedChapterNumbers.length > 0 && !options?.partial) {
+      throw new WorkflowConflictError(
+        "INCOMPLETE_PROJECT_EXPORT",
+        `Unapproved chapters: ${omittedChapterNumbers.join(", ")}`,
+      );
+    }
 
     let html = `<!DOCTYPE html>
 <html lang="${project.target_language || "en"}">
@@ -27,28 +46,19 @@ export class EpubExporter {
   ${project.summary ? `<div class="synopsis">${escapeHtml(project.summary)}</div>` : ""}
 `;
 
-    for (const ch of chapters) {
-      const draft = ch.approved_draft_id 
-        ? this.repos.chapters.getDraft(ch.approved_draft_id)
-        : this.repos.chapters.listDraftsForChapter(ch.id!)[0];
-
+    for (const ch of approved) {
+      const draft = this.repos.chapters.getDraft(ch.approved_draft_id!)!;
       html += `  <section id="chapter-${ch.chapter_number}">\n`;
       html += `    <h2>Chapter ${ch.chapter_number}: ${escapeHtml(ch.title)}</h2>\n`;
-      
-      if (draft) {
-        const paragraphs = draft.prose.split(/\n\n+/).filter(Boolean);
-        for (const p of paragraphs) {
-          html += `    <p>${escapeHtml(p.trim())}</p>\n`;
-        }
-      } else {
-        html += `    <p><em>[Draft not yet generated]</em></p>\n`;
+      const paragraphs = draft.prose.split(/\n\n+/).filter(Boolean);
+      for (const p of paragraphs) {
+        html += `    <p>${escapeHtml(p.trim())}</p>\n`;
       }
-
       html += `  </section>\n`;
     }
 
     html += `</body>\n</html>`;
-    return html;
+    return { content: html, omittedChapterNumbers, partial: omittedChapterNumbers.length > 0 };
   }
 }
 

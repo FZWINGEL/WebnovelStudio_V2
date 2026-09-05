@@ -39,7 +39,7 @@ export class TermbaseRepository {
   }
 
   getTermByConcept(projectId: string, conceptId: string): TermbaseEntry | null {
-    const stmt = this.db.prepare("SELECT * FROM termbase WHERE project_id = ? AND concept_id = ?");
+    const stmt = this.db.prepare("SELECT * FROM termbase WHERE project_id = ? AND concept_id = ? AND retired_at IS NULL");
     const row = stmt.get(projectId, conceptId) as Record<string, unknown> | undefined;
     if (!row) return null;
     return this.formatTermRow(row);
@@ -50,10 +50,10 @@ export class TermbaseRepository {
     let rows: Record<string, unknown>[];
 
     if (category) {
-      stmt = this.db.prepare("SELECT * FROM termbase WHERE project_id = ? AND category = ? ORDER BY english_translation ASC");
+      stmt = this.db.prepare("SELECT * FROM termbase WHERE project_id = ? AND category = ? AND retired_at IS NULL ORDER BY english_translation ASC");
       rows = stmt.all(projectId, category) as Record<string, unknown>[];
     } else {
-      stmt = this.db.prepare("SELECT * FROM termbase WHERE project_id = ? ORDER BY category ASC, english_translation ASC");
+      stmt = this.db.prepare("SELECT * FROM termbase WHERE project_id = ? AND retired_at IS NULL ORDER BY category ASC, english_translation ASC");
       rows = stmt.all(projectId) as Record<string, unknown>[];
     }
 
@@ -87,9 +87,12 @@ export class TermbaseRepository {
     return this.getTerm(id);
   }
 
+  retireTerm(id: string): void {
+    this.db.prepare("UPDATE termbase SET retired_at = CURRENT_TIMESTAMP, active_revision_id = NULL WHERE id = ?").run(id);
+  }
+
   deleteTerm(id: string): void {
-    const stmt = this.db.prepare("DELETE FROM termbase WHERE id = ?");
-    stmt.run(id);
+    this.retireTerm(id);
   }
 
   private formatTermRow(row: Record<string, unknown>): TermbaseEntry {
@@ -104,6 +107,8 @@ export class TermbaseRepository {
       forbidden_substitutions: JSON.parse(String(row.forbidden_substitutions || "[]")),
       required_context_note: row.required_context_note ? String(row.required_context_note) : null,
       is_locked: Boolean(row.is_locked),
+      active_revision_id: row.active_revision_id ? String(row.active_revision_id) : null,
+      retired_at: row.retired_at ? String(row.retired_at) : null,
       created_at: String(row.created_at),
     };
   }
